@@ -1,0 +1,5198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>圆球大战</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #05051a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #fff;
+  }
+  
+  /* ============ Canvas backgrounds ============ */
+  #starfield {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    display: block;
+  }
+  
+  /* ============ Home Screen ============ */
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: none;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+  }
+  .screen.active { display: block; opacity: 1; }
+  
+  .home-content {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2vh;
+    padding: 4vh 0 4vh;
+  }
+  
+  .title {
+    font-size: clamp(36px, 7vw, 72px);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    background: linear-gradient(135deg, #6ee7ff 0%, #a78bfa 50%, #f472b6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: titleGlow 3s ease-in-out infinite alternate;
+    white-space: nowrap;
+    z-index: 20;
+  }
+  
+  #homeRings {
+    display: block;
+    width: min(280px, 44vw);
+    height: min(280px, 44vw);
+    max-height: 26vh;
+    pointer-events: none;
+    z-index: 2;
+  }
+  
+  @keyframes titleGlow {
+    0%   { filter: drop-shadow(0 0 16px rgba(110, 231, 255, 0.55)); }
+    100% { filter: drop-shadow(0 0 32px rgba(244, 114, 182, 0.7)); }
+  }
+  
+  .btn-group {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(320px, 72vw);
+    z-index: 20;
+    margin-top: 1vh;
+  }
+  
+  .btn {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 16px 32px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: #e6fffa;
+    background: rgba(74, 222, 128, 0.04);
+    border: 1.5px solid rgba(74, 222, 128, 0.45);
+    border-radius: 14px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    cursor: pointer;
+    overflow: hidden;
+    transition: all 0.35s cubic-bezier(.2,.8,.2,1);
+    font-family: inherit;
+  }
+  
+  .btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, transparent 30%, rgba(74, 222, 128, 0.28) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.7s ease;
+    pointer-events: none;
+  }
+  
+  .btn:hover {
+    transform: translateY(-2px) scale(1.02);
+    border-color: #4ade80;
+    box-shadow:
+      0 0 0 1px rgba(74, 222, 128, 0.6),
+      0 0 28px rgba(74, 222, 128, 0.5),
+      inset 0 0 18px rgba(74, 222, 128, 0.14);
+  }
+  .btn:hover::before { transform: translateX(120%); }
+  .btn:active { transform: translateY(1px) scale(0.98); transition: all 0.12s ease; }
+  
+  .btn.primary {
+    background: linear-gradient(135deg, rgba(74, 222, 128, 0.2), rgba(16, 185, 129, 0.25));
+    border-color: rgba(74, 222, 128, 0.75);
+    color: #ecfdf5;
+    text-shadow: 0 0 10px rgba(74, 222, 128, 0.55);
+  }
+  .btn.primary:hover {
+    border-color: #86efac;
+    box-shadow:
+      0 0 0 1px rgba(134, 239, 172, 0.75),
+      0 0 40px rgba(74, 222, 128, 0.65),
+      inset 0 0 26px rgba(74, 222, 128, 0.22);
+  }
+  
+  /* ============ Modal (Popup) ============ */
+  .modal-mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .modal-mask.show { display: flex; opacity: 1; }
+  
+  .modal {
+    position: relative;
+    width: 90%;
+    max-width: 860px;
+    max-height: 88vh;
+    background: #0a0a0a;
+    border-radius: 18px;
+    padding: 44px 48px 40px;
+    overflow-y: auto;
+    transform: translateY(16px) scale(0.97);
+    opacity: 0;
+    transition: all 0.38s cubic-bezier(.2,.8,.2,1);
+    /* glowing green border lines */
+    border: 1.5px solid rgba(74, 222, 128, 0.55);
+    box-shadow:
+      0 0 0 1px rgba(74, 222, 128, 0.35),
+      0 0 32px rgba(74, 222, 128, 0.45),
+      0 0 72px rgba(34, 197, 94, 0.25),
+      inset 0 0 24px rgba(74, 222, 128, 0.08);
+  }
+  .modal-mask.show .modal { transform: translateY(0) scale(1); opacity: 1; }
+  
+  /* Animated corner accents */
+  .modal::before,
+  .modal::after,
+  .modal > .corner-tr,
+  .modal > .corner-bl {
+    content: '';
+    position: absolute;
+    width: 32px; height: 32px;
+    border: 2px solid #4ade80;
+    filter: drop-shadow(0 0 6px rgba(74, 222, 128, 0.9));
+    pointer-events: none;
+  }
+  .modal::before { top: 8px; left: 8px; border-right: none; border-bottom: none; border-top-left-radius: 6px; }
+  .modal::after  { bottom: 8px; right: 8px; border-left: none; border-top: none; border-bottom-right-radius: 6px; }
+  .modal > .corner-tr { top: 8px; right: 8px; border-left: none; border-bottom: none; border-top-right-radius: 6px; }
+  .modal > .corner-bl { bottom: 8px; left: 8px; border-right: none; border-top: none; border-bottom-left-radius: 6px; }
+  
+  .modal-close {
+    position: absolute;
+    top: 14px; right: 18px;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: rgba(74, 222, 128, 0.1);
+    border: 1px solid rgba(74, 222, 128, 0.6);
+    color: #4ade80;
+    font-size: 22px;
+    line-height: 34px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    z-index: 5;
+  }
+  .modal-close:hover {
+    background: rgba(74, 222, 128, 0.25);
+    box-shadow: 0 0 16px rgba(74, 222, 128, 0.7);
+    transform: rotate(90deg);
+  }
+  
+  .modal-title {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #4ade80;
+    text-shadow: 0 0 18px rgba(74, 222, 128, 0.7);
+    padding-bottom: 18px;
+    margin-bottom: 28px;
+    border-bottom: 1px dashed rgba(74, 222, 128, 0.4);
+  }
+  
+  /* ===== Settings Modal Content ===== */
+  .settings-section { margin-bottom: 32px; }
+  .settings-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    font-size: 17px;
+    color: #d1fae5;
+    letter-spacing: 0.06em;
+  }
+  .settings-label .hint {
+    font-size: 13px;
+    color: rgba(74, 222, 128, 0.7);
+  }
+  
+  /* Toggle switch */
+  .toggle {
+    position: relative;
+    width: 62px; height: 32px;
+    border-radius: 999px;
+    background: rgba(74, 222, 128, 0.12);
+    border: 1.5px solid rgba(74, 222, 128, 0.4);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+  }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 12px rgba(74, 222, 128, 0.8);
+    transition: all 0.3s ease;
+  }
+  .toggle.off {
+    background: rgba(239, 68, 68, 0.15);
+    border-color: rgba(239, 68, 68, 0.5);
+  }
+  .toggle.off::after {
+    left: 33px;
+    background: #ef4444;
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+  }
+  
+  .volume-wrap {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .volume-icon {
+    width: 32px; height: 32px;
+    flex-shrink: 0;
+    color: #4ade80;
+    filter: drop-shadow(0 0 5px rgba(74, 222, 128, 0.7));
+  }
+  .volume-slider {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(74, 222, 128, 0.2);
+    outline: none;
+    border: 1px solid rgba(74, 222, 128, 0.4);
+  }
+  .volume-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #4ade80;
+    cursor: pointer;
+    box-shadow: 0 0 12px rgba(74, 222, 128, 0.9);
+    transition: transform 0.15s ease;
+  }
+  .volume-slider::-webkit-slider-thumb:hover { transform: scale(1.15); }
+  .volume-slider::-moz-range-thumb {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #4ade80;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 0 12px rgba(74, 222, 128, 0.9);
+  }
+  .volume-num {
+    min-width: 52px;
+    text-align: right;
+    font-weight: 700;
+    color: #4ade80;
+    font-size: 18px;
+    text-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+    letter-spacing: 0.04em;
+  }
+  
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(74, 222, 128, 0.5), transparent);
+    margin: 28px 0;
+  }
+
+  /* ===== Square Modal (道具/设置) ===== */
+  .square-modal {
+    width: min(560px, 90vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 48px 36px 36px;
+  }
+
+  /* ===== Item Grid ===== */
+  .item-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .item-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1.5px solid rgba(74, 222, 128, 0.45);
+    border-radius: 8px;
+    background: rgba(10, 15, 10, 0.6);
+    transition: all 0.25s ease;
+    cursor: pointer;
+  }
+  .item-card:hover {
+    border-color: #4ade80;
+    box-shadow: 0 0 12px rgba(74, 222, 128, 0.3), inset 0 0 8px rgba(74, 222, 128, 0.1);
+    transform: translateY(-2px);
+  }
+  .item-card.selected {
+    border-color: #4ade80;
+    box-shadow: 0 0 16px rgba(74, 222, 128, 0.5), inset 0 0 12px rgba(74, 222, 128, 0.15);
+  }
+  .item-icon {
+    flex-shrink: 0;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+  .item-info { flex: 1; min-width: 0; }
+  .item-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #e6fffa;
+    margin-bottom: 2px;
+  }
+  .item-desc {
+    font-size: 11px;
+    color: rgba(134, 239, 172, 0.7);
+    line-height: 1.3;
+  }
+
+  /* ===== Sound Toggle ===== */
+  .sound-toggle-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .sound-toggle {
+    position: relative;
+    width: 52px; height: 26px;
+    border-radius: 13px;
+    background: rgba(239, 68, 68, 0.25);
+    border: 1.5px solid rgba(239, 68, 68, 0.5);
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  .sound-toggle.on {
+    background: rgba(74, 222, 128, 0.25);
+    border-color: rgba(74, 222, 128, 0.6);
+  }
+  .toggle-knob {
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #f87171;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 0 8px rgba(248, 113, 113, 0.6);
+  }
+  .sound-toggle.on .toggle-knob {
+    left: 28px;
+    background: #4ade80;
+    box-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
+  }
+  .toggle-text {
+    font-size: 14px;
+    font-weight: 600;
+    color: #86efac;
+  }
+
+  /* ===== Volume Slider ===== */
+  .vol-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(74, 222, 128, 0.3), rgba(74, 222, 128, 0.08));
+    outline: none;
+    margin-top: 10px;
+  }
+  .vol-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #4ade80;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(74, 222, 128, 0.6);
+  }
+  .vol-slider::-moz-range-thumb {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #4ade80;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 0 10px rgba(74, 222, 128, 0.6);
+  }
+  
+  /* ===== About Us Modal Content ===== */
+  .about-head {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 24px;
+  }
+  .about-logo {
+    width: 64px; height: 64px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #10b981, #4ade80);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 900;
+    color: #052e16;
+    box-shadow: 0 0 24px rgba(74, 222, 128, 0.6);
+    flex-shrink: 0;
+  }
+  .about-head-text h2 {
+    font-size: 22px;
+    color: #86efac;
+    margin-bottom: 4px;
+  }
+  .about-head-text p {
+    font-size: 13px;
+    color: rgba(134, 239, 172, 0.7);
+    letter-spacing: 0.1em;
+  }
+  .about-p {
+    font-size: 15px;
+    line-height: 1.85;
+    color: #bbf7d0;
+    margin-bottom: 18px;
+    letter-spacing: 0.03em;
+  }
+  .about-p strong {
+    color: #4ade80;
+    font-weight: 700;
+  }
+  .about-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin: 22px 0 6px;
+  }
+  .about-stat {
+    text-align: center;
+    padding: 16px 8px;
+    background: rgba(74, 222, 128, 0.06);
+    border: 1px solid rgba(74, 222, 128, 0.25);
+    border-radius: 12px;
+  }
+  .about-stat .num {
+    font-size: 26px;
+    font-weight: 800;
+    color: #4ade80;
+    text-shadow: 0 0 10px rgba(74, 222, 128, 0.7);
+    margin-bottom: 4px;
+  }
+  .about-stat .lbl {
+    font-size: 12px;
+    color: rgba(134, 239, 172, 0.8);
+    letter-spacing: 0.08em;
+  }
+  .about-sign {
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px dashed rgba(74, 222, 128, 0.35);
+    font-size: 14px;
+    color: rgba(134, 239, 172, 0.75);
+    line-height: 1.8;
+    font-style: italic;
+  }
+  .about-sign .name {
+    display: block;
+    margin-top: 6px;
+    color: #4ade80;
+    font-style: normal;
+    font-weight: 700;
+    text-align: right;
+    letter-spacing: 0.1em;
+  }
+  
+  /* ============ Game Screen ============ */
+  #gameScreen { z-index: 10; }
+  
+  .game-topbar {
+    position: absolute;
+    top: 40px; left: 0;
+    width: 100%;
+    padding: 20px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 14px;
+    z-index: 30;
+  }
+  .game-time-bar {
+    position: absolute;
+    top: 116px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    z-index: 30;
+  }
+  /* VS 战斗标题 */
+  .game-vs-bar {
+    position: absolute;
+    top: 148px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    z-index: 30;
+  }
+  .game-vs-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.15em;
+    color: #4ade80;
+    text-shadow: 0 0 8px rgba(74,222,128,0.6), 0 0 2px #000;
+  }
+  .game-vs-title .vs-sep {
+    color: #f472b6;
+    margin: 0 8px;
+  }
+  /* 道具效果状态框：黄色发光长方形 */
+  .game-effect-box {
+    position: absolute;
+    top: 182px;
+    left: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    z-index: 30;
+    pointer-events: none;
+  }
+  .game-effect-box .effect-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 16px;
+    border: 1.5px solid #fde047;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.85);
+    box-shadow: 0 0 10px rgba(253, 224, 71, 0.7), 0 0 4px rgba(253, 224, 71, 0.5) inset;
+    backdrop-filter: blur(4px);
+    animation: effectFadeIn 0.3s ease;
+  }
+  .game-effect-box .effect-name {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #fde047;
+    text-shadow: 0 0 6px rgba(253, 224, 71, 0.8);
+    white-space: nowrap;
+  }
+  .game-effect-box .effect-time {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 0 4px rgba(253, 224, 71, 0.6);
+    min-width: 28px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    animation: effectTimeBlink 1s ease-in-out infinite;
+  }
+  .game-effect-box .effect-sep {
+    color: rgba(253, 224, 71, 0.5);
+    font-size: 13px;
+  }
+  @keyframes effectFadeIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  /* 秒数闪烁：仅数字一闪一闪 */
+  @keyframes effectTimeBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .game-time {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #86efac;
+    text-shadow:
+      0 0 8px rgba(74, 222, 128, 0.85),
+      0 0 18px rgba(74, 222, 128, 0.45);
+  }
+  .game-time span {
+    color: #4ade80;
+    font-family: 'Courier New', ui-monospace, monospace;
+    font-weight: 800;
+    margin-left: 6px;
+    font-size: 18px;
+  }
+  .game-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    background: rgba(74, 222, 128, 0.05);
+    border: 1.2px solid rgba(74, 222, 128, 0.55);
+    color: #d1fae5;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: all 0.3s ease;
+    font-family: inherit;
+  }
+  .game-btn:hover {
+    background: rgba(74, 222, 128, 0.14);
+    border-color: #4ade80;
+    box-shadow:
+      0 0 0 1px rgba(74, 222, 128, 0.55),
+      0 0 22px rgba(74, 222, 128, 0.55),
+      inset 0 0 14px rgba(74, 222, 128, 0.12);
+    transform: translateY(-1px);
+  }
+  .game-btn:active { transform: translateY(1px) scale(0.98); }
+  
+  .game-btn svg { width: 18px; height: 18px; stroke: currentColor; }
+  
+  /* Center square screen */
+  .game-center-wrap {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 212px 16px 24px;
+  }
+  .game-screen {
+    position: relative;
+    width: min(720px, 92vw);
+    height: min(720px, 92vw);
+    aspect-ratio: 1 / 1;
+    background: linear-gradient(145deg, rgba(5, 8, 22, 0.85), rgba(8, 10, 28, 0.82));
+    border: 2.5px solid rgba(255, 255, 255, 0.92);
+    border-radius: 2px;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.55),
+      0 0 24px rgba(255, 255, 255, 0.25),
+      0 0 52px rgba(74, 222, 128, 0.12),
+      inset 0 0 32px rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+  }
+  
+  /* Scanlines overlay */
+  .game-screen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+    z-index: 3;
+  }
+  /* Vignette */
+  .game-screen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.5) 100%);
+    pointer-events: none;
+    z-index: 4;
+  }
+  
+  .game-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+  
+  .game-hud { display: none; }
+  
+  .game-status {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .game-status.show { opacity: 1; }
+  .game-status .big {
+    font-size: clamp(36px, 7vw, 60px);
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    background: linear-gradient(135deg, #6ee7ff, #a78bfa, #f472b6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 20px rgba(167, 139, 250, 0.7));
+  }
+  .game-status .sub {
+    font-size: 14px;
+    color: rgba(255,255,255,0.7);
+    letter-spacing: 0.2em;
+  }
+
+  /* ============ Ball Selection Modal ============ */
+  .ball-select-modal {
+    max-width: 900px;
+    max-height: 90vh;
+    padding: 36px 32px 28px;
+  }
+
+  /* 顶部两个大圆球 */
+  .select-top {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 48px;
+    margin-bottom: 16px;
+  }
+  .select-orb {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+  }
+  .select-orb:hover { transform: translateY(-2px); }
+  .select-orb.active .orb-circle {
+    border-color: #4ade80;
+    box-shadow: 0 0 20px rgba(74,222,128,0.7), inset 0 0 16px rgba(74,222,128,0.15);
+  }
+  .orb-circle {
+    width: 72px; height: 72px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #1a1a1a, #050505 80%);
+    border: 2px solid rgba(255,255,255,0.3);
+    transition: all 0.25s ease;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .orb-circle::after {
+    content: '?';
+    font-size: 28px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.25);
+  }
+  .select-orb.filled .orb-circle::after { display: none; }
+  .select-orb .orb-label {
+    font-size: 15px;
+    font-weight: 700;
+    color: #e6fffa;
+    letter-spacing: 0.1em;
+  }
+  .select-orb .orb-status {
+    font-size: 12px;
+    color: rgba(134,239,172,0.5);
+    letter-spacing: 0.06em;
+  }
+  .select-orb.filled .orb-status {
+    color: #4ade80;
+    text-shadow: 0 0 6px rgba(74,222,128,0.6);
+  }
+  .vs-text {
+    font-size: 22px;
+    font-weight: 900;
+    color: rgba(74,222,128,0.5);
+    letter-spacing: 0.1em;
+    align-self: center;
+    margin-top: -20px;
+  }
+
+  .select-hint {
+    text-align: center;
+    font-size: 13px;
+    color: rgba(134,239,172,0.6);
+    margin-bottom: 10px;
+    letter-spacing: 0.06em;
+  }
+
+  .ball-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding-right: 4px;
+  }
+  .ball-grid::-webkit-scrollbar { width: 4px; }
+  .ball-grid::-webkit-scrollbar-thumb { background: rgba(74,222,128,0.4); border-radius: 2px; }
+
+  .ball-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 6px;
+    border: 1px solid rgba(74,222,128,0.35);
+    background: rgba(0,0,0,0.4);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .ball-card:hover {
+    border-color: rgba(74,222,128,0.7);
+    background: rgba(74,222,128,0.06);
+    transform: translateY(-1px);
+  }
+  .ball-card.assigned-player {
+    border-color: #4ade80;
+    box-shadow: 0 0 10px rgba(74,222,128,0.5);
+  }
+  .ball-card.assigned-enemy {
+    border-color: #f87171;
+    box-shadow: 0 0 10px rgba(248,113,113,0.5);
+  }
+  .ball-card .ball-color {
+    flex-shrink: 0;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    margin-top: 2px;
+  }
+  .ball-card .ball-info { flex: 1; min-width: 0; }
+  .ball-card .ball-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #e6fffa;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+  }
+  .ball-card .ball-dmg {
+    font-size: 11px;
+    font-weight: 700;
+    color: #f87171;
+    margin-left: 4px;
+    text-shadow: 0 0 6px rgba(248, 113, 113, 0.5);
+  }
+  .ball-card .ball-desc {
+    font-size: 10px;
+    color: rgba(134,239,172,0.65);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+
+  .ball-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 0 4px;
+  }
+  .btn-page {
+    padding: 6px 18px;
+    border-radius: 6px;
+    background: rgba(74,222,128,0.15);
+    border: 1px solid rgba(74,222,128,0.5);
+    color: #d1fae5;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .btn-page:hover:not(:disabled) {
+    background: rgba(74,222,128,0.3);
+    box-shadow: 0 0 12px rgba(74,222,128,0.4);
+  }
+  .btn-page:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .page-info {
+    color: #86efac;
+    font-size: 13px;
+    min-width: 50px;
+    text-align: center;
+  }
+  .ball-select-footer {
+    display: flex;
+    justify-content: center;
+    padding-top: 8px;
+    border-top: 1px solid rgba(74,222,128,0.2);
+  }
+  .btn-confirm-start {
+    padding: 12px 48px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, rgba(74,222,128,0.25), rgba(34,197,94,0.15));
+    border: 1.5px solid #4ade80;
+    color: #d1fae5;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    box-shadow: 0 0 16px rgba(74,222,128,0.4);
+  }
+  .btn-confirm-start:hover {
+    background: linear-gradient(135deg, rgba(74,222,128,0.4), rgba(34,197,94,0.25));
+    box-shadow: 0 0 28px rgba(74,222,128,0.7);
+    transform: translateY(-2px) scale(1.03);
+  }
+  .btn-confirm-start:active { transform: translateY(0) scale(0.98); }
+
+  /* ============ HP Bars ============ */
+  .game-hp-bar {
+    width: min(720px, 92vw);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+  .game-hp-bar .ball-name {
+    width: 100%;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1.2;
+  }
+  .game-hp-player .ball-name {
+    color: #4ade80;
+    text-shadow: 0 0 6px rgba(74,222,128,0.7);
+    margin-bottom: 3px;
+  }
+  .game-hp-enemy .ball-name {
+    color: #f87171;
+    text-shadow: 0 0 6px rgba(248,113,113,0.7);
+    margin-top: 3px;
+  }
+  .game-hp-bar .hp-label {
+    flex-shrink: 0;
+    color: #4ade80;
+    font-weight: 700;
+    width: 24px;
+    text-align: center;
+    text-shadow: 0 0 4px rgba(74,222,128,0.6);
+  }
+  .game-hp-bar .hp-track {
+    flex: 1;
+    height: 8px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .game-hp-bar .hp-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 0;
+    transition: width 0.3s ease, background 0.3s ease;
+  }
+  .game-hp-player .hp-fill {
+    background: linear-gradient(90deg, #4ade80, #22c55e);
+    box-shadow: 0 0 6px rgba(74,222,128,0.6);
+  }
+  .game-hp-enemy .hp-fill {
+    background: linear-gradient(90deg, #f87171, #ef4444);
+    box-shadow: 0 0 6px rgba(248,113,113,0.6);
+  }
+  .game-hp-bar .hp-num {
+    flex-shrink: 0;
+    color: rgba(255,255,255,0.85);
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+    width: 28px;
+    text-align: right;
+  }
+
+  /* ============ Responsive ============ */
+  @media (max-width: 480px) {
+    .title { letter-spacing: 0.1em; }
+    .home-content { padding: 5vh 0 4vh; gap: 2.5vh; }
+    .btn-group { gap: 14px; }
+    .btn { padding: 14px 26px; font-size: 16px; letter-spacing: 0.08em; }
+    #homeRings { max-height: 34vh; }
+    
+    .modal { padding: 32px 22px 28px; border-radius: 14px; }
+    .modal-title { font-size: 22px; margin-bottom: 20px; padding-bottom: 14px; }
+    .about-stats { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .about-stat { padding: 10px 4px; }
+    .about-stat .num { font-size: 20px; }
+    
+    .game-topbar { padding: 12px 10px; gap: 6px; flex-wrap: wrap; }
+    .game-btn { padding: 6px 8px; font-size: 12px; letter-spacing: 0.02em; gap: 4px; }
+    .game-btn span { font-size: 12px; }
+    .game-btn svg { width: 16px; height: 16px; }
+    .game-time-bar { top: 108px; }
+    .game-vs-bar { top: 136px; }
+    .game-effect-box { top: 168px; }
+    .game-center-wrap { padding-top: 200px; }
+    .ball-select-modal { padding: 28px 16px 20px; }
+    .square-modal { max-height: 85vh; padding: 36px 16px 20px; }
+    .item-grid { grid-template-columns: 1fr; }
+    .select-top { gap: 28px; }
+    .orb-circle { width: 56px; height: 56px; }
+    .orb-circle::after { font-size: 22px; }
+    .vs-text { font-size: 16px; }
+    .ball-grid { grid-template-columns: repeat(2, 1fr); max-height: 44vh; }
+    .ball-card { padding: 6px; }
+    .ball-card .ball-color { width: 22px; height: 22px; }
+    .ball-card .ball-name { font-size: 12px; }
+    .ball-card .ball-desc { font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+
+<!-- =============== HOME SCREEN =============== -->
+<div id="homeScreen" class="screen active">
+  <div class="home-content">
+    <h1 class="title">圆球大战</h1>
+    <canvas id="homeRings"></canvas>
+    <div class="btn-group">
+      <button class="btn primary" id="btnStart">开始游戏</button>
+      <button class="btn" id="btnSettings">游戏设置</button>
+      <button class="btn" id="btnAbout">关于我们</button>
+    </div>
+  </div>
+</div>
+
+<!-- =============== GAME SCREEN =============== -->
+<div id="gameScreen" class="screen">
+  <div class="game-topbar">
+    <button class="game-btn" id="gameBack">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 12H5M12 19l-7-7 7-7"/>
+      </svg>
+      <span>返回</span>
+    </button>
+    <button class="game-btn" id="gamePause">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="4" width="4" height="16" rx="1"/>
+        <rect x="14" y="4" width="4" height="16" rx="1"/>
+      </svg>
+      <span id="gamePauseText">暂停</span>
+    </button>
+    <button class="game-btn" id="gameRestart">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+      <span>重开</span>
+    </button>
+    <button class="game-btn" id="gameItem">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 7L9 18l-5-5"/>
+        <path d="M16 7H20v4"/>
+      </svg>
+      <span>道具</span>
+    </button>
+  </div>
+
+  <div class="game-time-bar">
+    <div class="game-time">游戏时间 <span id="gameTime">00:00</span></div>
+  </div>
+
+  <div class="game-vs-bar">
+    <div class="game-vs-title" id="gameVsTitle">准备战斗</div>
+  </div>
+
+  <!-- 道具效果状态框（黄色发光长方形） -->
+  <div class="game-effect-box" id="gameEffectBox"></div>
+
+  <div class="game-center-wrap">
+    <div class="game-hp-bar game-hp-player">
+      <span class="ball-name" id="playerBallName"></span>
+      <span class="hp-label">我方</span>
+      <div class="hp-track"><div class="hp-fill" id="hpPlayer"></div></div>
+      <span class="hp-num" id="hpPlayerNum">100</span>
+    </div>
+    <div class="game-screen" id="gameScreenBox">
+      <canvas class="game-canvas" id="gameCanvas"></canvas>
+      <div class="game-status" id="gameStatus">
+        <div class="big" id="gameStatusText">已暂停</div>
+        <div class="sub">点击 暂停 继续游戏</div>
+      </div>
+    </div>
+    <div class="game-hp-bar game-hp-enemy">
+      <span class="hp-label">敌方</span>
+      <div class="hp-track"><div class="hp-fill" id="hpEnemy"></div></div>
+      <span class="hp-num" id="hpEnemyNum">100</span>
+      <span class="ball-name" id="enemyBallName"></span>
+    </div>
+  </div>
+
+  <!-- Ball Selection Modal -->
+  <div class="modal-mask" id="modalBallSelect" role="dialog" aria-modal="true">
+    <div class="modal ball-select-modal">
+      <span class="corner-tr"></span>
+      <span class="corner-bl"></span>
+      <button class="modal-close" data-close="modalBallSelect" aria-label="关闭">×</button>
+      <div class="modal-title">选择你的球</div>
+
+      <!-- 顶部两个大圆球：自己 / 敌方 -->
+      <div class="select-top">
+        <div class="select-orb" id="orbPlayer" data-side="player">
+          <div class="orb-circle" id="orbPlayerCircle"></div>
+          <div class="orb-label">自己</div>
+          <div class="orb-status" id="orbPlayerStatus">未选择</div>
+        </div>
+        <div class="vs-text">VS</div>
+        <div class="select-orb" id="orbEnemy" data-side="enemy">
+          <div class="orb-circle" id="orbEnemyCircle"></div>
+          <div class="orb-label">敌方</div>
+          <div class="orb-status" id="orbEnemyStatus">未选择</div>
+        </div>
+      </div>
+
+      <!-- 下方球卡片网格 -->
+      <div class="select-hint" id="selectHint">点击上方「自己」或「敌方」开始选择</div>
+      <div class="ball-grid" id="ballGrid"></div>
+
+      <div class="ball-pagination">
+        <button class="btn-page" id="btnPrevPage">上一页</button>
+        <span class="page-info" id="pageInfo">1 / 2</span>
+        <button class="btn-page" id="btnNextPage">下一页</button>
+      </div>
+
+      <div class="ball-select-footer">
+        <button class="btn-confirm-start" id="btnConfirmStart">确认开始</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =============== ITEM MODAL =============== -->
+<div class="modal-mask" id="modalItem" role="dialog" aria-modal="true">
+  <div class="modal square-modal">
+    <span class="corner-tl"></span>
+    <span class="corner-tr"></span>
+    <span class="corner-bl"></span>
+    <span class="corner-br"></span>
+    <button class="modal-close" data-close="modalItem" aria-label="关闭">×</button>
+    <div class="modal-title">🎮 道具商城</div>
+    <div class="item-grid" id="itemGrid"></div>
+  </div>
+</div>
+
+<!-- =============== GAME SETTINGS MODAL =============== -->
+<div class="modal-mask" id="modalGameSettings" role="dialog" aria-modal="true">
+  <div class="modal square-modal">
+    <span class="corner-tl"></span>
+    <span class="corner-tr"></span>
+    <span class="corner-bl"></span>
+    <span class="corner-br"></span>
+    <button class="modal-close" data-close="modalGameSettings" aria-label="关闭">×</button>
+    <div class="modal-title">⚙ 声音设置</div>
+    <div class="settings-section">
+      <div class="settings-label">
+        <span>游戏声音</span>
+        <span class="hint">点击开关</span>
+      </div>
+      <div class="sound-toggle-wrap">
+        <div class="sound-toggle" id="gameSoundToggle">
+          <div class="toggle-knob"></div>
+        </div>
+        <span class="toggle-text" id="gameSoundText">已开启</span>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="settings-section">
+      <div class="settings-label">
+        <span>音量大小</span>
+        <span class="hint" id="gameVolHint">50</span>
+      </div>
+      <input type="range" class="vol-slider" id="gameVolSlider" min="0" max="100" value="50">
+    </div>
+  </div>
+</div>
+<div class="modal-mask" id="modalSettings" role="dialog" aria-modal="true">
+  <div class="modal">
+    <span class="corner-tr"></span>
+    <span class="corner-bl"></span>
+    <button class="modal-close" data-close="modalSettings" aria-label="关闭">×</button>
+    <div class="modal-title">⚙ 游戏设置</div>
+
+    <div class="settings-section">
+      <div class="settings-label">
+        <span>背景音乐</span>
+        <span class="hint" id="bgmState">已开启</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="color:rgba(134,239,172,0.75);font-size:14px;letter-spacing:.06em;">
+          游戏内循环播放的背景乐曲
+        </span>
+        <div class="toggle" id="bgmToggle" role="switch" aria-checked="true" tabindex="0"></div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="settings-section">
+      <div class="settings-label">
+        <span>游戏声音大小</span>
+        <span class="hint">拖动滑块调节</span>
+      </div>
+      <div class="volume-wrap">
+        <svg class="volume-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <input type="range" class="volume-slider" id="volumeSlider" min="0" max="100" value="75">
+        <div class="volume-num" id="volumeNum">75</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =============== ABOUT MODAL =============== -->
+<div class="modal-mask" id="modalAbout" role="dialog" aria-modal="true">
+  <div class="modal">
+    <span class="corner-tr"></span>
+    <span class="corner-bl"></span>
+    <button class="modal-close" data-close="modalAbout" aria-label="关闭">×</button>
+    <div class="modal-title">✦ 关于我们</div>
+
+    <div class="about-head">
+      <div class="about-logo">星</div>
+      <div class="about-head-text">
+        <h2>星辰游戏工作室</h2>
+        <p>STARDUST GAME STUDIO · EST. 2023</p>
+      </div>
+    </div>
+
+    <p class="about-p">
+      <strong>星辰游戏工作室</strong>成立于 2023 年的一个夏夜，由三位热爱独立游戏、痴迷宇宙幻想的开发者共同创立。
+      我们相信游戏不只是打发时间的产品，而是一种能承载情绪与想象的交互艺术。
+    </p>
+    <p class="about-p">
+      《圆球大战》是我们团队推出的第一款小型对战游戏，灵感源于工作室深夜讨论时——
+      那两盏在白板上不停打转的荧光笔，划出的轨迹像极了两颗永不疲倦的星球。
+      我们希望用最简单的球体碰撞，传递最纯粹的对战快乐。
+    </p>
+
+    <div class="about-stats">
+      <div class="about-stat"><div class="num">3</div><div class="lbl">核心成员</div></div>
+      <div class="about-stat"><div class="num">420+</div><div class="lbl">调试夜晚</div></div>
+      <div class="about-stat"><div class="num">1st</div><div class="lbl">首款作品</div></div>
+    </div>
+
+    <p class="about-p" style="margin-top:22px;">
+      如果你在游戏中获得了哪怕一秒的快乐，那就是整个星空对我们最好的回应。
+      <strong>愿每一位玩家，都能在自己的宇宙里闪闪发光。</strong>
+    </p>
+
+    <div class="about-sign">
+      "在浩瀚的宇宙之间，我们都是追寻快乐的孩子。"
+      <span class="name">—— 星辰游戏工作室 全体成员</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   Modal Controls
+   ============================================================ */
+const modalSettings = document.getElementById('modalSettings');
+const modalAbout    = document.getElementById('modalAbout');
+
+function openModal(mask) { mask.classList.add('show'); }
+function closeModal(mask) { mask.classList.remove('show'); }
+
+// Open buttons
+document.getElementById('btnSettings').addEventListener('click', () => openModal(modalSettings));
+document.getElementById('btnAbout').addEventListener('click', () => openModal(modalAbout));
+
+// Close via mask click or ×
+[modalSettings, modalAbout].forEach(mask => {
+  mask.addEventListener('click', (e) => {
+    if (e.target === mask || e.target.hasAttribute('data-close')) {
+      closeModal(mask);
+    }
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeModal(modalSettings); closeModal(modalAbout);
+    if (typeof modalBallSelect !== 'undefined') closeModal(modalBallSelect);
+  }
+});
+
+/* ============================================================
+   Settings - Sound Toggle + Volume
+   ============================================================ */
+const settings = { soundOn: true, volume: 75, bgmOn: true };
+
+function setupToggle(el, key, labelEl, onLabel, offLabel) {
+  const update = () => {
+    if (settings[key]) {
+      el.classList.remove('off');
+      el.setAttribute('aria-checked', 'true');
+      if (labelEl) labelEl.textContent = onLabel;
+    } else {
+      el.classList.add('off');
+      el.setAttribute('aria-checked', 'false');
+      if (labelEl) labelEl.textContent = offLabel;
+    }
+  };
+  update();
+  const toggle = () => { settings[key] = !settings[key]; update(); };
+  el.addEventListener('click', toggle);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+}
+
+setupToggle(document.getElementById('bgmToggle'), 'bgmOn',
+            document.getElementById('bgmState'), '已开启', '已关闭');
+
+// Volume slider
+const volSlider = document.getElementById('volumeSlider');
+const volNum    = document.getElementById('volumeNum');
+volSlider.addEventListener('input', () => {
+  settings.volume = parseInt(volSlider.value, 10);
+  volNum.textContent = settings.volume;
+});
+
+/* ============================================================
+   Home Rings - Dual Orbital Green Dots
+   ============================================================ */
+(function() {
+  const canvas = document.getElementById('homeRings');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let W, H, cx, cy, dpr;
+  let t = 0;
+
+  const INNER_COUNT = 8;   // 内环：8点，顺时针
+  const OUTER_COUNT = 12;  // 外环：12点，逆时针
+  const INNER_PERIOD = 18; // 内环一圈秒数
+  const OUTER_PERIOD = 26; // 外环一圈秒数
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    W = canvas.width  = Math.max(1, rect.width  * dpr);
+    H = canvas.height = Math.max(1, rect.height * dpr);
+    cx = W / 2; cy = H / 2;
+  }
+
+  function drawDot(x, y, baseR, pulse) {
+    const r = baseR * (1 + pulse);
+    // 3 层光晕（缩小范围）
+    for (let i = 3; i >= 1; i--) {
+      const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * (1 + i * 0.7));
+      g.addColorStop(0, 'rgba(134, 239, 172, 0.45)');
+      g.addColorStop(0.5, 'rgba(74, 222, 128, 0.15)');
+      g.addColorStop(1, 'rgba(74, 222, 128, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * (1 + i * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 主发光本体（减小发光强度）
+    ctx.shadowColor = '#4ade80';
+    ctx.shadowBlur = 16 * dpr;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, '#ecfdf5');
+    grad.addColorStop(0.35, '#86efac');
+    grad.addColorStop(0.75, '#4ade80');
+    grad.addColorStop(1, '#16a34a');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    // 中心高光
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.26, y - r * 0.3, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawRing(count, radius, angleStart, dotBaseR) {
+    for (let i = 0; i < count; i++) {
+      const a = angleStart + (i * Math.PI * 2 / count);
+      const x = cx + Math.cos(a) * radius;
+      const y = cy + Math.sin(a) * radius;
+      const pulse = 0.08 * Math.sin(t * 2.2 + i * 0.7);
+      drawDot(x, y, dotBaseR, pulse);
+    }
+  }
+
+  function drawFaintOrbit(radius, alpha) {
+    // 隐约的淡绿色圆环线作为参考
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(74, 222, 128, ${alpha})`;
+    ctx.lineWidth = 1 * dpr;
+    ctx.setLineDash([2 * dpr, 7 * dpr]);
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function draw() {
+    if (!W || !H) resize();
+    t += 0.016;
+    ctx.clearRect(0, 0, W, H);
+
+    const minDim = Math.min(W, H);
+    const innerR = minDim * 0.28;
+    const outerR = minDim * 0.44;
+    const innerDotR = minDim * 0.015;
+    const outerDotR = minDim * 0.012;
+
+    // 参考虚线圆环（很淡）
+    drawFaintOrbit(innerR, 0.18);
+    drawFaintOrbit(outerR, 0.14);
+
+    // 内环：顺时针 → 角度增加
+    const innerAngle = (t / INNER_PERIOD) * Math.PI * 2;
+    drawRing(INNER_COUNT, innerR, innerAngle, innerDotR);
+
+    // 外环：逆时针 → 角度减少
+    const outerAngle = -(t / OUTER_PERIOD) * Math.PI * 2;
+    drawRing(OUTER_COUNT, outerR, outerAngle, outerDotR);
+
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  draw();
+})();
+
+/* ============================================================
+   Screen Switching (Home <-> Game)
+   ============================================================ */
+const homeScreen = document.getElementById('homeScreen');
+const gameScreen = document.getElementById('gameScreen');
+
+function showHome() {
+  gameScreen.classList.remove('active');
+  homeScreen.classList.add('active');
+  Game.stop();
+  closeModal(modalBallSelect);
+}
+
+function showGame() {
+  homeScreen.classList.remove('active');
+  gameScreen.classList.add('active');
+  openModal(modalBallSelect);
+}
+
+document.getElementById('btnStart').addEventListener('click', () => {
+  // brief flash effect then switch
+  const btn = document.getElementById('btnStart');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '加载战场中…';
+  btn.style.transform = 'scale(0.96)';
+  setTimeout(() => { btn.style.transform = ''; }, 150);
+  setTimeout(() => {
+    btn.innerHTML = orig;
+    showGame();
+  }, 650);
+});
+
+/* ============================================================
+   Starfield Background
+   ============================================================ */
+(function() {
+  const canvas = document.getElementById('starfield');
+  const ctx = canvas.getContext('2d');
+  let stars = [], shootingStars = [], nebulae = [];
+  let W, H;
+
+  function resize() {
+    W = canvas.width  = window.innerWidth  * devicePixelRatio;
+    H = canvas.height = window.innerHeight * devicePixelRatio;
+    canvas.style.width  = window.innerWidth  + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    initStars();
+  }
+
+  function initStars() {
+    const count = Math.floor((W * H) / (5500 * devicePixelRatio));
+    stars = [];
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: (Math.random() * 1.6 + 0.3) * devicePixelRatio,
+        tw: Math.random() * Math.PI * 2,
+        spd: Math.random() * 0.025 + 0.008,
+        hue: Math.random() < 0.3
+          ? (200 + Math.random() * 60)
+          : (Math.random() < 0.5 ? 270 + Math.random() * 40 : 320 + Math.random() * 30),
+        driftX: (Math.random() - 0.5) * 0.08 * devicePixelRatio
+      });
+    }
+    nebulae = [
+      { x: W * 0.2, y: H * 0.3, r: Math.max(W, H) * 0.35, c: 'rgba(80, 50, 180, 0.12)' },
+      { x: W * 0.8, y: H * 0.7, r: Math.max(W, H) * 0.4,  c: 'rgba(30, 120, 200, 0.10)' },
+      { x: W * 0.55, y: H * 0.15, r: Math.max(W, H) * 0.3, c: 'rgba(220, 80, 180, 0.07)' }
+    ];
+  }
+
+  function spawnShootingStar() {
+    const startX = Math.random() * W * 0.8;
+    const startY = Math.random() * H * 0.4;
+    shootingStars.push({
+      x: startX, y: startY,
+      len: (120 + Math.random() * 180) * devicePixelRatio,
+      vx: (8 + Math.random() * 6) * devicePixelRatio,
+      vy: (3 + Math.random() * 2) * devicePixelRatio,
+      life: 1
+    });
+  }
+
+  function draw() {
+    const grd = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * 0.75);
+    grd.addColorStop(0, '#0a0a2e');
+    grd.addColorStop(0.55, '#060620');
+    grd.addColorStop(1, '#02020f');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+
+    for (const n of nebulae) {
+      const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+      g.addColorStop(0, n.c);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    for (const s of stars) {
+      s.tw += s.spd;
+      s.x += s.driftX;
+      if (s.x < 0) s.x += W;
+      if (s.x > W) s.x -= W;
+      const alpha = 0.5 + 0.5 * Math.sin(s.tw);
+      ctx.beginPath();
+      ctx.fillStyle = `hsla(${s.hue}, 90%, 85%, ${alpha})`;
+      ctx.shadowColor = `hsla(${s.hue}, 90%, 70%, ${alpha * 0.8})`;
+      ctx.shadowBlur = 6 * devicePixelRatio;
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+
+    for (let i = shootingStars.length - 1; i >= 0; i--) {
+      const s = shootingStars[i];
+      const tailX = s.x - (s.vx / Math.hypot(s.vx, s.vy)) * s.len;
+      const tailY = s.y - (s.vy / Math.hypot(s.vx, s.vy)) * s.len;
+      const grad = ctx.createLinearGradient(tailX, tailY, s.x, s.y);
+      grad.addColorStop(0, 'rgba(180, 220, 255, 0)');
+      grad.addColorStop(1, `rgba(255, 255, 255, ${s.life})`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(s.x, s.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(255, 255, 255, ${s.life})`;
+      ctx.shadowColor = '#6ee7ff';
+      ctx.shadowBlur = 14 * devicePixelRatio;
+      ctx.arc(s.x, s.y, 2.2 * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      s.x += s.vx; s.y += s.vy; s.life -= 0.016;
+      if (s.life <= 0 || s.x > W || s.y > H) shootingStars.splice(i, 1);
+    }
+
+    if (Math.random() < 0.0045) spawnShootingStar();
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  draw();
+})();
+
+
+
+/* ============================================================
+   Ball Data - 10 Balls
+   ============================================================ */
+const BALLS = [
+  { id:0, name:'烈焰球', color:'#ef4444', attack:2, defense:0.10, speed:1.0, size:1.10, hp:100,
+    desc:'灼烧对手4秒\n每秒减少2点血量\n碰撞后对手尾部燃起红色火焰' },
+  { id:1, name:'寒冰球', color:'#3b82f6', attack:4, defense:0.30, speed:0.70, size:1.00, hp:100,
+    desc:'轨迹留下冰雪标记\n轨迹保留6秒\n碰到轨迹冰冻4秒' },
+  { id:2, name:'雷霆球', color:'#fbbf24', attack:5, defense:0.15, speed:1.10, size:0.90, hp:100,
+    desc:'碰撞充能2秒\n爆炸造成2~6随机伤害\n对手身缠黄色闪电' },
+  { id:3, name:'毒雾球', color:'#a855f7', attack:3, defense:0.20, speed:0.90, size:1.00, hp:100,
+    desc:'身边悬浮紫色光球\n碰到光球持续减1血/秒\n持续6秒' },
+  { id:4, name:'钢铁球', color:'#94a3b8', attack:4, defense:0.50, speed:0.50, size:1.20, hp:100,
+    desc:'有几率减伤一半\n移速极慢' },
+  { id:5, name:'圣光球', color:'#fef3c7', attack:5, defense:0.25, speed:0.80, size:0.90, hp:100,
+    desc:'每3秒恢复1点生命\n攻击力偏低' },
+  { id:6, name:'暗影球', color:'#6366f1', attack:6, defense:0.20, speed:1.00, size:0.85, hp:100,
+    desc:'30%闪避递增\n每次被命中递增10%\n闪避后重置为30%' },
+  { id:7, name:'风暴球', color:'#06b6d4', attack:7, defense:0.10, speed:1.50, size:0.85, hp:100,
+    desc:'沿途生成风暴\n碰到风暴冰冻4秒\n每秒造成2点伤害' },
+  { id:8, name:'分身球', color:'#f97316', attack:2, defense:0.15, speed:0.95, size:1.05, hp:100,
+    desc:'被碰即分身\n血量平分给两个球\n分身可再分身直到血量为0' },
+  { id:9, name:'虚空球', color:'#ec4899', attack:4, defense:0.15, speed:1.00, size:1.00, hp:100,
+    desc:'每5秒瞬移消失1秒\n重新出现后2秒无敌护盾' },
+  { id:10, name:'追踪球', color:'#2563eb', attack:2, defense:0.15, speed:1.00, size:1.00, hp:100,
+    desc:'每5秒发射追踪光点\n光点反弹99秒直至命中\n敌方沿轨迹回程每秒减1血' },
+  { id:11, name:'九宫球', color:'#84cc16', attack:3, defense:0.20, speed:0.90, size:1.10, hp:100,
+    desc:'每6秒生成九宫格\n格内随机数字\n碰撞按所在格子扣血' },
+  { id:12, name:'隐形球', color:'#ffffff', attack:4, defense:0.0, speed:1.0, size:0.8, hp:100,
+    desc:'微细白色圆环\n呼吸灯体型\n碰撞后自身增大一倍' },
+  { id:13, name:'变换球', color:'#ef4444', attack:7, defense:0.15, speed:1.0, size:1.0, hp:100,
+    desc:'每2秒变色\n红伤7/绿加速/黄冻3秒' },
+  { id:14, name:'吸血球', color:'#dc2626', attack:3, defense:0.15, speed:1.0, size:1.0, hp:100,
+    desc:'碰撞双方冻结3秒\n每秒吸2血\n3秒冷却再可吸' },
+  { id:15, name:'护盾球', color:'#22c55e', attack:4, defense:0.20, speed:1.0, size:1.0, hp:100,
+    desc:'每7秒全屏丢环\n套住敌方11秒\n期间伤害转移给护盾球' },
+  { id:16, name:'破万法球', color:'#e5e7eb', attack:5, defense:0.30, speed:1.0, size:1.0, hp:100,
+    desc:'双白环消除对方能力\n每秒扣对方5血\n只能比拼基础伤害' },
+  { id:17, name:'化形球', color:'#f43f5e', attack:4, defense:0.15, speed:2.0, size:1.0, hp:100,
+    desc:'每3秒留影子\n2影子后自己不冻结\n三角连线每秒扣2血冻结对方' },
+  { id:18, name:'奥特曼球', color:'#06b6d4', attack:3, defense:0.20, speed:1.0, size:1.0, hp:100,
+    desc:'每5秒冻结4秒\n发射红色激光跟踪\n每秒5伤害冷却7秒' },
+  { id:19, name:'12符咒球', color:'#f59e0b', attack:2, defense:0.20, speed:1.0, size:1.0, hp:100,
+    desc:'每5秒召唤12生肖\n7秒后随机触发效果\n12种不同能力' },
+  { id:20, name:'钩子球', color:'#a3a3a3', attack:2, defense:0.20, speed:1.0, size:1.0, hp:100,
+    desc:'左右爪子抓敌\n高速旋转10倍速\n碰墙减2血3秒' },
+  { id:21, name:'剑法球', color:'#64748b', attack:4, defense:0.15, speed:1.0, size:1.0, hp:100,
+    desc:'2飞剑环绕\n每4秒冻结发射100箭\n碰箭减4血' },
+  { id:22, name:'未知球', color:'#e5e7eb', attack:3, defense:0.0, speed:1.0, size:1.0, hp:100,
+    desc:'3问号环绕\n碰撞触发随机技\n3种能力裂变' },
+];
+
+/* ============================================================
+   Ball Selection UI
+   ============================================================ */
+const modalBallSelect = document.getElementById('modalBallSelect');
+const ballGrid        = document.getElementById('ballGrid');
+const orbPlayer       = document.getElementById('orbPlayer');
+const orbEnemy        = document.getElementById('orbEnemy');
+const orbPlayerCircle = document.getElementById('orbPlayerCircle');
+const orbEnemyCircle  = document.getElementById('orbEnemyCircle');
+const orbPlayerStatus = document.getElementById('orbPlayerStatus');
+const orbEnemyStatus  = document.getElementById('orbEnemyStatus');
+const selectHint      = document.getElementById('selectHint');
+
+let selectedPlayer = null;
+let selectedEnemy  = null;
+let activeSide = null; // 'player' or 'enemy'
+
+let ballPage = 0;
+const BALLS_PER_PAGE = 8;
+
+function renderBallCards() {
+  const start = ballPage * BALLS_PER_PAGE;
+  const pageBalls = BALLS.slice(start, start + BALLS_PER_PAGE);
+  const html = pageBalls.map(b => {
+    const desc = b.desc.replace('\n', '<br>');
+    return '<div class="ball-card" data-id="' + b.id + '">' +
+      '<div class="ball-color" style="background:radial-gradient(circle at 35% 35%, #fff, ' + b.color + ' 60%, #000 100%);box-shadow:0 0 8px ' + b.color + '"></div>' +
+      '<div class="ball-info"><div class="ball-name">' + b.name + '<span class="ball-dmg">伤害+' + b.attack + '</span></div>' +
+      '<div class="ball-desc">' + desc + '</div></div></div>';
+  }).join('');
+  ballGrid.innerHTML = html;
+
+  // 更新页码和按钮状态
+  const totalPages = Math.max(1, Math.ceil(BALLS.length / BALLS_PER_PAGE));
+  document.getElementById('pageInfo').textContent = (ballPage + 1) + ' / ' + totalPages;
+  document.getElementById('btnPrevPage').disabled = (ballPage === 0);
+  document.getElementById('btnNextPage').disabled = (ballPage >= totalPages - 1);
+
+  ballGrid.querySelectorAll('.ball-card').forEach(card => {
+    card.addEventListener('click', () => {
+      if (!activeSide) return;
+      const ball = BALLS[+card.dataset.id];
+      if (activeSide === 'player') {
+        selectedPlayer = ball;
+        orbPlayerCircle.style.background = 'radial-gradient(circle at 35% 35%, #fff, ' + ball.color + ' 60%, #000 100%)';
+        orbPlayerCircle.style.boxShadow = '0 0 16px ' + ball.color;
+        orbPlayerStatus.textContent = ball.name;
+        orbPlayer.classList.add('filled');
+      } else {
+        selectedEnemy = ball;
+        orbEnemyCircle.style.background = 'radial-gradient(circle at 35% 35%, #fff, ' + ball.color + ' 60%, #000 100%)';
+        orbEnemyCircle.style.boxShadow = '0 0 16px ' + ball.color;
+        orbEnemyStatus.textContent = ball.name;
+        orbEnemy.classList.add('filled');
+      }
+      updateCardMarks();
+      updateHint();
+    });
+  });
+  updateCardMarks();  // 翻页后立即显示当前页已选球标记
+}
+
+// 翻页事件
+document.getElementById('btnPrevPage').addEventListener('click', () => {
+  if (ballPage > 0) { ballPage--; renderBallCards(); }
+});
+document.getElementById('btnNextPage').addEventListener('click', () => {
+  const totalPages = Math.max(1, Math.ceil(BALLS.length / BALLS_PER_PAGE));
+  if (ballPage < totalPages - 1) { ballPage++; renderBallCards(); }
+});
+
+function updateCardMarks() {
+  ballGrid.querySelectorAll('.ball-card').forEach(card => {
+    card.classList.remove('assigned-player', 'assigned-enemy');
+    const id = +card.dataset.id;
+    if (selectedPlayer && selectedPlayer.id === id) card.classList.add('assigned-player');
+    if (selectedEnemy && selectedEnemy.id === id) card.classList.add('assigned-enemy');
+  });
+}
+
+function updateHint() {
+  if (!selectedPlayer && !selectedEnemy) {
+    selectHint.textContent = '点击上方「自己」或「敌方」开始选择';
+  } else if (selectedPlayer && !selectedEnemy) {
+    selectHint.textContent = '已选择我方：' + selectedPlayer.name + '，请点击「敌方」继续选择';
+  } else if (!selectedPlayer && selectedEnemy) {
+    selectHint.textContent = '已选择敌方：' + selectedEnemy.name + '，请点击「自己」继续选择';
+  } else {
+    selectHint.textContent = '双方已就绪：' + selectedPlayer.name + ' VS ' + selectedEnemy.name;
+  }
+}
+
+function setActiveSide(side) {
+  activeSide = side;
+  orbPlayer.classList.toggle('active', side === 'player');
+  orbEnemy.classList.toggle('active', side === 'enemy');
+  if (side === 'player') {
+    selectHint.textContent = selectedPlayer ? '已选择我方：' + selectedPlayer.name + '，可重新选择' : '请从下方选择我方球';
+  } else {
+    selectHint.textContent = selectedEnemy ? '已选择敌方：' + selectedEnemy.name + '，可重新选择' : '请从下方选择敌方球';
+  }
+}
+
+orbPlayer.addEventListener('click', () => setActiveSide('player'));
+orbEnemy.addEventListener('click', () => setActiveSide('enemy'));
+
+renderBallCards();
+
+document.getElementById('btnConfirmStart').addEventListener('click', () => {
+  if (!selectedPlayer || !selectedEnemy) {
+    const btn = document.getElementById('btnConfirmStart');
+    btn.style.borderColor = '#f87171';
+    btn.style.boxShadow = '0 0 20px rgba(248,113,113,0.6)';
+    setTimeout(() => { btn.style.borderColor = ''; btn.style.boxShadow = ''; }, 800);
+    return;
+  }
+  closeModal(modalBallSelect);
+  Game.start(selectedPlayer, selectedEnemy);
+});
+
+modalBallSelect.addEventListener('click', (e) => {
+  if (e.target === modalBallSelect || e.target.hasAttribute('data-close')) {
+    closeModal(modalBallSelect);
+  }
+});
+
+/* ============================================================
+   AudioEngine - Web Audio API 合成音效（无外部文件）
+   ============================================================ */
+var AudioEngine = (function() {
+  var ctx = null;
+  var enabled = true;
+
+  function ensure() {
+    if (ctx) return ctx;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    } catch(e) { ctx = null; }
+    return ctx;
+  }
+
+  function tone(freq, dur, type, vol, slideTo) {
+    if (!enabled) return;
+    var ac = ensure();
+    if (!ac) return;
+    try {
+      var osc = ac.createOscillator();
+      var gain = ac.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, ac.currentTime);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + dur);
+      gain.gain.setValueAtTime(0, ac.currentTime);
+      gain.gain.linearRampToValueAtTime(vol, ac.currentTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start();
+      osc.stop(ac.currentTime + dur);
+    } catch(e) {}
+  }
+
+  return {
+    resume: function() { var ac = ensure(); if (ac && ac.state === 'suspended') ac.resume(); },
+    setEnabled: function(v) { enabled = v; },
+    playClick: function() { tone(660, 0.08, 'square', 0.12, 880); },
+    playCollision: function(intensity) {
+      intensity = intensity || 1;
+      tone(140, 0.12, 'sawtooth', 0.18 * Math.min(1, intensity), 60);
+    },
+    playHit: function(dmg, isCrit) {
+      var f = isCrit ? 320 : 220;
+      tone(f, 0.1, 'square', 0.15, f * 0.5);
+      if (isCrit) tone(660, 0.15, 'sine', 0.12);
+    },
+    playWin:  function() { tone(523, 0.15, 'sine', 0.18); setTimeout(function(){ tone(659, 0.15, 'sine', 0.18); }, 120); setTimeout(function(){ tone(784, 0.3, 'sine', 0.18); }, 240); },
+    playLose: function() { tone(330, 0.2, 'sawtooth', 0.16, 160); setTimeout(function(){ tone(220, 0.4, 'sawtooth', 0.16, 110); }, 180); },
+    playZap:  function() { tone(1200, 0.06, 'sawtooth', 0.14, 200); tone(800, 0.08, 'square', 0.1, 1500); },
+    playBounce: function(ballId) {
+      // 不同球碰墙不同频率，-1=追踪光点清脆叮声
+      var freqs = [880, 660, 990, 550, 330, 770, 660, 880, 550, 770, 660, 440];
+      var f = (ballId === -1) ? 1200 : (freqs[ballId % freqs.length] || 660);
+      tone(f, 0.06, 'sine', 0.10, f * 0.8);
+    },
+    playUltra: function() {
+      // 奥特曼激光发射：蓄力上扬 + 主激光轰鸣 + 高频嗡鸣
+      // 1. 蓄力上扬（频率急速上升）
+      tone(220, 0.18, 'sawtooth', 0.12, 880);
+      // 2. 主激光轰鸣（低频方波下扫，能量感）
+      setTimeout(function(){ tone(880, 0.5, 'square', 0.16, 180); }, 160);
+      // 3. 高频嗡鸣（持续光束的"嗡嗡"声）
+      setTimeout(function(){ tone(2200, 0.5, 'sawtooth', 0.08, 1400); }, 160);
+      // 4. 低频衬底（厚重感）
+      setTimeout(function(){ tone(110, 0.5, 'sine', 0.10, 80); }, 160);
+    },
+    playUltraBeam: function() {
+      // 激光持续光束音效：短促高频"嗞嗞"声（每0.35秒触发一次模拟持续光束）
+      tone(1800, 0.32, 'sawtooth', 0.07, 1200);
+      tone(2400, 0.20, 'square', 0.05, 1600);
+    },
+    playZodiacSummon: function() {
+      // 12生肖字召唤旋转：神秘上行音阶
+      tone(523, 0.12, 'sine', 0.13);
+      setTimeout(function(){ tone(659, 0.12, 'sine', 0.13); }, 90);
+      setTimeout(function(){ tone(784, 0.14, 'sine', 0.13); }, 180);
+      setTimeout(function(){ tone(1047, 0.18, 'sine', 0.11); }, 270);
+    },
+    playZodiacActivate: function() {
+      // 生肖效果激活：明亮金属和弦
+      tone(880, 0.16, 'triangle', 0.16, 1320);
+      tone(440, 0.22, 'sine', 0.12, 660);
+    },
+    playHook: function() {
+      // 钩子球爪子启动：金属链挥舞
+      tone(900, 0.12, 'sawtooth', 0.14, 400);
+      tone(450, 0.18, 'square', 0.08, 220);
+    },
+    playHookGrab: function() {
+      // 钩子抓到敌方：金属钳制
+      tone(300, 0.1, 'square', 0.15, 150);
+      tone(1200, 0.05, 'sine', 0.1);
+    },
+    playSwordRain: function() {
+      // 剑法球箭雨发射：箭矢破空齐射
+      tone(2000, 0.25, 'sawtooth', 0.12, 400);
+      tone(800, 0.2, 'square', 0.08, 200);
+    },
+    playUnknownShatter: function() {
+      // 未知球问号破碎：玻璃碎裂声 + 短促尖鸣
+      tone(2400, 0.06, 'sawtooth', 0.12, 800);
+      tone(1500, 0.08, 'square', 0.08, 300);
+      tone(600, 0.12, 'triangle', 0.06, 100);
+    },
+    playUnknownRed: function() {
+      // 技能1红框加速：急速轰鸣
+      tone(180, 0.4, 'sawtooth', 0.14, 60);
+      tone(900, 0.2, 'square', 0.08, 400);
+    },
+    playUnknownClone: function() {
+      // 技能2分身：复制嗡鸣
+      tone(420, 0.25, 'sine', 0.12, 660);
+      tone(630, 0.18, 'triangle', 0.08);
+    },
+    playUnknownShield: function() {
+      // 技能3盾环：金属护盾生成
+      tone(700, 0.18, 'square', 0.1, 1100);
+      tone(1400, 0.1, 'sine', 0.08);
+    }
+  };
+})();
+
+function ensureAudio() { AudioEngine.resume(); }
+
+/* ============================================================
+   Game In-Screen - Ball Battle Physics
+   ============================================================ */
+const Game = (function() {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0;
+  let running = false;
+  let paused = false;
+  let elapsed = 0;
+  let animId = null;
+  let playerBall = null;
+  let enemyBall = null;
+  let gameOver = false;
+  let particles = [];
+  let wasColliding = false;
+  /* 道具效果状态 */
+  let speedMult = 1.0;
+  let speedTimer = 0;
+  let blackHole = null;   // {x, y, r, timer, angle}
+  let trap = null;        // {x, y, r, timer}
+  let tribulation = null; // 天劫 {x, y, timer, bolts:[], nextBolt, totalBolts}
+  /* 道具效果状态框：显示当前生效的道具名称+倒计时 */
+  let activeEffects = [];   // [{type, name, timer, total}]
+  const effectBox = document.getElementById('gameEffectBox');
+  /* 寒冰球冰雪轨迹标记：{x, y, timer} 保留6秒 */
+  let iceTrails = [];
+  let iceTrailDropTimer = 0;
+  /* 风暴球风暴标记：{x, y, r, timer} 冰冻6秒+2/秒伤害 */
+  let stormMarks = [];
+  /* 分身球克隆列表 */
+  let clones = [];
+
+  const statusEl = document.getElementById('gameStatus');
+  const statusText = document.getElementById('gameStatusText');
+  const timeEl  = document.getElementById('gameTime');
+  const pauseText = document.getElementById('gamePauseText');
+  const hpPlayer = document.getElementById('hpPlayer');
+  const hpEnemy  = document.getElementById('hpEnemy');
+  const hpPlayerNum = document.getElementById('hpPlayerNum');
+  const hpEnemyNum  = document.getElementById('hpEnemyNum');
+  const hpPlayerEl = document.querySelector('.game-hp-player');
+  const hpEnemyEl  = document.querySelector('.game-hp-enemy');
+  const playerBallName = document.getElementById('playerBallName');
+  const enemyBallName  = document.getElementById('enemyBallName');
+  const gameScreenBox = document.getElementById('gameScreenBox');
+  let shakeTimer = null;
+
+  /* 浮动伤害数字 */
+  function showDamageNum(x, y, dmg, isCrit, isDefPlayer) {
+    showFloatText(x, y, isCrit ? dmg + '!' : '-' + dmg,
+      isCrit ? '#fbbf24' : (isDefPlayer ? '#f87171' : '#4ade80'), isCrit);
+  }
+  function showFloatText(x, y, text, color, isCrit) {
+    var el = document.createElement('div');
+    el.className = 'dmg-num' + (isCrit ? ' crit' : '');
+    el.textContent = text;
+    el.style.color = color;
+    var rect = canvas.getBoundingClientRect();
+    var boxRect = gameScreenBox.getBoundingClientRect();
+    var px = (x / devicePixelRatio) + (rect.left - boxRect.left);
+    var py = (y / devicePixelRatio) + (rect.top - boxRect.top);
+    el.style.left = px + 'px';
+    el.style.top = py + 'px';
+    gameScreenBox.appendChild(el);
+    setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
+  }
+
+  /* 屏幕震动 */
+  function shakeScreen() {
+    if (!gameScreenBox) return;
+    gameScreenBox.classList.remove('shake');
+    void gameScreenBox.offsetWidth;
+    gameScreenBox.classList.add('shake');
+    if (shakeTimer) clearTimeout(shakeTimer);
+    shakeTimer = setTimeout(function() { gameScreenBox.classList.remove('shake'); }, 250);
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    W = canvas.width  = Math.max(1, rect.width  * devicePixelRatio);
+    H = canvas.height = Math.max(1, rect.height * devicePixelRatio);
+  }
+
+  function fmtTime(sec) {
+    const s = Math.floor(sec);
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return mm + ':' + ss;
+  }
+
+  function updateHUD() {
+    if (timeEl) timeEl.textContent = fmtTime(elapsed);
+    if (playerBall) {
+      // 分身球阵营显示总血量（本体+所有分身），其它球显示本体血量
+      var isCloneSide = playerBall.ballId === 8;
+      var curHp = isCloneSide ? totalHpOf(true)  : playerBall.hp;
+      var refMax = isCloneSide ? 100              : playerBall.maxHp;
+      var pct = Math.max(0, Math.min(100, curHp / refMax * 100));
+      hpPlayer.style.width = pct + '%';
+      hpPlayerNum.textContent = Math.max(0, Math.ceil(curHp));
+      if (playerBallName && playerBallName.textContent !== playerBall.name)
+        playerBallName.textContent = playerBall.name;
+    }
+    if (enemyBall) {
+      var isCloneSideE = enemyBall.ballId === 8;
+      var curHpE = isCloneSideE ? totalHpOf(false) : enemyBall.hp;
+      var refMaxE = isCloneSideE ? 100              : enemyBall.maxHp;
+      var pctE = Math.max(0, Math.min(100, curHpE / refMaxE * 100));
+      hpEnemy.style.width = pctE + '%';
+      hpEnemyNum.textContent = Math.max(0, Math.ceil(curHpE));
+      if (enemyBallName && enemyBallName.textContent !== enemyBall.name)
+        enemyBallName.textContent = enemyBall.name;
+    }
+  }
+
+  function makeBall(data, isPlayer) {
+    const r = Math.min(W, H) * 0.06 * data.size;
+    var speed = data.speed * Math.min(W, H) * 0.15;
+    var ang = Math.random() * Math.PI * 2;
+    var ball = {
+      x: isPlayer ? W * 0.3 : W * 0.7,
+      y: H * 0.5 + (Math.random() - 0.5) * H * 0.2,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      origSpeed: speed,  // 原始速度大小（牵引结束恢复用）
+      r: r,
+      color: data.color,
+      name: data.name,
+      attack: data.attack,
+      defense: data.defense,
+      hp: data.hp,
+      maxHp: data.hp,
+      isPlayer: isPlayer,
+      ballId: data.id,
+      dotTimer: 0,
+      dotDmg: 0,
+      trail: [],
+      flash: 0,
+      freezeTimer: 0,
+      _blackHoleLaunch: false,
+      _bhOrigAngle: 0,
+      _bhCooldown: 0,
+      _zapHit: false,
+      burning: 0,      // 烈焰灼烧剩余时间（秒）
+      charged: 0,      // 雷霆充能剩余时间（秒，归零时爆炸）
+      poisonOrbs: [],  // 毒雾球环绕光球 [{ang, dist}]
+      healTimer: 0,    // 圣光球回血计时器
+      thunderTimer: 0,// 雷霆球自身闪电计时器
+      dodgeChance: 0.30,// 暗影球当前闪避概率
+      stormTimer: 0,   // 风暴球投放风暴计时器
+      teleportTimer: 5,// 虚空球瞬移计时器
+      invincible: 0,   // 虚空球无敌剩余时间
+      isClone: false,  // 分身球克隆标记
+      dotTickTimer: 0, // DoT离散扣血计时器
+      _vanishing: 0,  // 虚空球消失中标记
+      // 追踪球 (id=10) 专属
+      trackTimer: 5,      // 发射追踪光点倒计时
+      trackState: 'idle', // idle / shooting / pulling
+      trackDot: null,     // 追踪光点 {x,y,vx,vy}
+      trackPath: [],      // 光点轨迹 [{x,y}]
+      trackTarget: null,  // 被牵引的敌方球
+      trackPullIdx: 0,    // 牵引回程轨迹索引
+      trackPullTick: 0,   // 牵引每2秒扣1血计时
+      trackFrozen: false, // 追踪球发射期间静止标记
+      // 九宫球 (id=11) 专属
+      gridSkillTimer: 6,  // 生成九宫格倒计时
+      gridCells: null,    // 九宫格 [{x,y,w,h,num}]
+      gridTimer: 0,       // 九宫格存在剩余时间
+      // 隐形球 (id=12) 专属
+      invisBaseR: r,      // 隐形球基础半径（呼吸+增大基准）
+      invisGrown: 0,      // 隐形球增大次数
+      // 变换球 (id=13) 专属
+      morphState: 0,      // 0=红 1=黄 2=绿
+      morphTimer: 2,      // 变色倒计时
+      // 吸血球 (id=14) 专属
+      drainState: 'idle', // idle/draining/cooldown
+      drainTimer: 0,      // 当前状态剩余时间
+      drainTickTimer: 0,  // 吸血每秒扣血计时
+      drainTarget: null,  // 被吸血的球
+      // 护盾球 (id=15) 专属
+      shieldSkillTimer: 7,  // 丢环技能倒计时
+      shieldRingExpand: 0,  // 丢出圆环当前半径（0=未丢出）
+      shieldTarget: null,   // 被套环的球
+      shieldActive: 0,      // 套环生效剩余时间（11秒）
+      shieldCooldown: 0,    // 套环冷却剩余时间（11秒）
+      // 破万法球 (id=16) 专属
+      suppressOthers: 0,    // 消除对方能力剩余时间
+      // 化形球 (id=17) 专属
+      morphShadowTimer: 3,  // 留影子倒计时
+      morphShadows: [],     // 影子列表 [{x,y}]
+      morphFreezeTimer: 0,  // 冻结剩余时间（4秒）
+      morphTriangleTimer: 0,// 三角连线剩余时间（4秒）
+      morphCooldown: 0,     // 重新释放冷却（4秒）
+      // 奥特曼球 (id=18) 专属
+      ultraSkillTimer: 5,   // 发射激光倒计时
+      ultraFiring: 0,        // 发射剩余时间（4秒）
+      ultraCooldown: 0,      // 冷却剩余时间（7秒）
+      ultraTick: 0,          // 每秒扣血计时
+      ultraCharge: 0,        // 胸前十字架蓄力（最后1秒显现）
+      ultraBeamTimer: 0,    // 持续光束音效计时（每0.35秒触发）
+      // 12符咒球 (id=19) 专属
+      zodiacTimer: 5,        // 召唤12生肖倒计时
+      zodiacChars: [],       // 12生肖字列表 [{char,ang}]
+      zodiacRotTimer: 0,     // 旋转剩余时间（3秒）
+      zodiacWaitTimer: 0,    // 选中后等待时间（4秒，总7秒=3旋转+4等待）
+      zodiacActive: null,    // 当前激活的生肖字
+      zodiacEffectTimer: 0,  // 效果剩余时间（7秒）
+      zodiacEffectType: -1,  // 效果类型（0-11对应鼠~猪）
+      zodiacTick: 0,         // 效果每秒计时
+      zodiacClone: null,     // 虎分身/羊分离球
+      zodiacMini: null,      // 鼠召唤的小人物 [{x,y,vx,vy}]
+      // 钩子球 (id=20) 专属
+      hookSkillTimer: 3,    // 启动倒计时
+      hookActive: 0,         // 特效剩余时间（3秒）
+      hookCooldown: 0,       // 冷却剩余时间（3秒）
+      hookTarget: null,      // 被抓的球
+      hookAngle: 0,          // 爪子当前角度
+      // 剑法球 (id=21) 专属
+      swordSkillTimer: 4,    // 发射倒计时
+      swordFiring: 0,        // 发射剩余时间（3秒）
+      swordArrows: [],       // 箭列表 [{x,y,vx,vy}]
+      swordCooldown: 0,      // 发射后冷却
+      swords: [{ang:0},{ang:Math.PI}],  // 2枚飞剑角度
+      // 未知球 (id=22) 专属
+      unkMarks: 3,            // 当前可用问号数量（0-3）
+      unkMarksAng: [0, Math.PI*2/3, Math.PI*4/3],  // 3个环绕问号角度
+      unkMarksBroken: [false, false, false],  // 该问号是否已破碎成感叹号
+      unkShards: [],          // 破碎动画粒子 [{ang,t,dur}]
+      unkSkill: 0,            // 当前激活的技能编号（1=红框加速, 2=三足分身, 3=三盾环），0=无
+      unkSkillTimer: 0,       // 当前技能剩余时间（秒）
+      unkClones: [],          // 技能2生成的临时分身列表
+      unkShields: 0,          // 技能3剩余盾环数（0-3）
+      unkShieldsAng: 0,       // 盾环旋转角度
+      unkRedMode: false,      // 技能1：红色方框模式
+    };
+    // 毒雾球 (id=3)：初始化12个环绕光球
+    if (data.id === 3) {
+      var orbCount = 12;
+      for (var oi = 0; oi < orbCount; oi++) {
+        ball.poisonOrbs.push({
+          ang: (oi / orbCount) * Math.PI * 2,
+          dist: ball.r * (1.8 + Math.sin(oi) * 0.2)
+        });
+      }
+    }
+    return ball;
+  }
+
+  function splitClone(parent) {
+    if (clones.length >= 12) return;  // 上限
+    var halfHp = Math.floor(parent.hp / 2);
+    if (halfHp < 2) return;
+    parent.hp = halfHp;
+    var ang = Math.random() * Math.PI * 2;
+    var spd = Math.hypot(parent.vx, parent.vy) || Math.min(W, H) * 0.1;
+    var clone = {
+      x: parent.x + Math.cos(ang) * parent.r * 1.5,
+      y: parent.y + Math.sin(ang) * parent.r * 1.5,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      r: parent.r,
+      color: parent.color,
+      name: parent.name,
+      attack: parent.attack,
+      defense: parent.defense,
+      hp: halfHp,
+      maxHp: halfHp,
+      isPlayer: parent.isPlayer,
+      ballId: 8,
+      isClone: true,
+      flash: 0.3,
+      dotTimer: 0, dotDmg: 0, dotTickTimer: 0,
+      freezeTimer: 0,
+      charged: 0, burning: 0,
+      trail: [],
+    };
+    clones.push(clone);
+    spawnBurst(parent.x, parent.y, '#f97316', 12);
+    AudioEngine.playCollision(0.8);
+    updateHUD();
+  }
+
+  // 计算某阵营总血量 = 本体 + 所有同阵营分身之和
+  function totalHpOf(isPlayer) {
+    var total = 0;
+    if (playerBall && playerBall.isPlayer === isPlayer && playerBall.hp > 0) total += playerBall.hp;
+    if (enemyBall  && enemyBall.isPlayer  === isPlayer && enemyBall.hp  > 0) total += enemyBall.hp;
+    for (var i = 0; i < clones.length; i++) {
+      if (clones[i].isPlayer === isPlayer && clones[i].hp > 0) total += clones[i].hp;
+    }
+    // 未知球 (id=22) 技能2生成的临时分身也算入阵营总血量
+    var unkList = [];
+    if (playerBall && playerBall.ballId === 22 && playerBall.unkClones) unkList = playerBall.unkClones;
+    if (enemyBall  && enemyBall.ballId  === 22 && enemyBall.unkClones)  unkList = enemyBall.unkClones;
+    if (unkList.length) {
+      for (var j = 0; j < unkList.length; j++) {
+        if (unkList[j].isPlayer === isPlayer && unkList[j].hp > 0) total += unkList[j].hp;
+      }
+    }
+    return total;
+  }
+
+  // 分身球本体死亡时：让一个同阵营分身晋升为新本体，继承其位置/速度/血量
+  function promoteClone(isPlayer) {
+    for (var i = 0; i < clones.length; i++) {
+      var c = clones[i];
+      if (c.isPlayer === isPlayer && c.hp > 0) {
+        var promoted = {
+          x: c.x, y: c.y, vx: c.vx, vy: c.vy, r: c.r,
+          color: c.color, name: c.name, attack: c.attack, defense: c.defense,
+          hp: c.hp, maxHp: 100, isPlayer: c.isPlayer, ballId: c.ballId,
+          dotTimer: c.dotTimer, dotDmg: c.dotDmg, dotTickTimer: c.dotTickTimer || 0,
+          trail: c.trail, flash: c.flash, freezeTimer: c.freezeTimer,
+          _blackHoleLaunch: false, _bhOrigAngle: 0, _vanishing: 0,
+          charged: c.charged || 0, burning: c.burning || 0,
+          isClone: false
+        };
+        clones.splice(i, 1);
+        spawnBurst(promoted.x, promoted.y, '#ffffff', 10);
+        AudioEngine.playCollision(0.6);
+        return promoted;
+      }
+    }
+    return null;
+  }
+
+  function spawnBurst(x, y, color, count) {
+    for (var i = 0; i < count; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var s = (1 + Math.random() * 3) * devicePixelRatio;
+      particles.push({
+        x: x, y: y,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: 1, decay: 0.02 + Math.random() * 0.02,
+        r: (1.5 + Math.random() * 2) * devicePixelRatio,
+        c: color
+      });
+    }
+  }
+
+  /* ============================================================
+     未知球 (id=22) 辅助函数
+     ============================================================ */
+  // 触发未知球能力：消耗一个问号，破碎成感叹号，随机裂变技能
+  function triggerUnknownAbility(b) {
+    if (b.unkMarks <= 0) return;                  // 无可用问号
+    if (b.unkSkill !== 0) return;                 // 当前已有技能在运行
+    // 找到一个未破碎的问号槽位
+    var slot = -1;
+    for (var i = 0; i < 3; i++) {
+      if (!b.unkMarksBroken[i]) { slot = i; break; }
+    }
+    if (slot < 0) return;
+    b.unkMarksBroken[slot] = true;
+    b.unkMarks -= 1;
+    // 破碎粒子：放大3倍破碎
+    b.unkShards.push({ ang: b.unkMarksAng[slot], t: 0, dur: 0.6 });
+    spawnBurst(b.x + Math.cos(b.unkMarksAng[slot]) * b.r * 1.6,
+               b.y + Math.sin(b.unkMarksAng[slot]) * b.r * 1.6,
+               '#ffffff', 14);
+    AudioEngine.playUnknownShatter();
+    // 随机选择 1/2/3 中的一个技能
+    var skill = 1 + Math.floor(Math.random() * 3);
+    startUnknownSkill(b, skill);
+  }
+
+  // 启动某个未知球技能
+  function startUnknownSkill(b, skill) {
+    b.unkSkill = skill;
+    if (skill === 1) {
+      // 技能1：红色方框 + 速度提升15倍，持续到下次感叹号或颜色变换
+      b.unkRedMode = true;
+      b.unkSkillTimer = 0;            // 不限时（由下次技能触发结束）
+      var spd = Math.hypot(b.vx, b.vy) || Math.min(W, H) * 0.1;
+      var target = spd * 15;
+      if (spd > 0) { b.vx = b.vx / spd * target; b.vy = b.vy / spd * target; }
+      spawnBurst(b.x, b.y, '#ef4444', 16);
+      AudioEngine.playUnknownRed();
+    } else if (skill === 2) {
+      // 技能2：召唤3个分身，5秒后保留血量最大的一个
+      b.unkSkillTimer = 5;
+      b.unkClones = [];
+      for (var k = 0; k < 3; k++) {
+        var ang = (k / 3) * Math.PI * 2 + Math.random() * 0.4;
+        var cspd = Math.min(W, H) * 0.12;
+        var clone = {
+          x: b.x + Math.cos(ang) * b.r * 2.2,
+          y: b.y + Math.sin(ang) * b.r * 2.2,
+          vx: Math.cos(ang) * cspd,
+          vy: Math.sin(ang) * cspd,
+          r: b.r,
+          color: b.color,
+          name: b.name,
+          attack: b.attack,
+          hp: b.hp,
+          maxHp: b.maxHp,
+          isPlayer: b.isPlayer,
+          ballId: 22,
+          isUnkClone: true,
+          flash: 0.3,
+          dotTimer: 0, dotDmg: 0, dotTickTimer: 0,
+          freezeTimer: 0, charged: 0, burning: 0, trail: []
+        };
+        b.unkClones.push(clone);
+      }
+      spawnBurst(b.x, b.y, '#ffffff', 18);
+      AudioEngine.playUnknownClone();
+    } else if (skill === 3) {
+      // 技能3：3层盾环，触到其他球扣1血并消耗1层；盾存在期间隐藏问号/感叹号
+      b.unkShields = 3;
+      b.unkShieldsAng = 0;
+      b.unkSkillTimer = 0;            // 由盾环清零后自动结束
+      spawnBurst(b.x, b.y, '#67e8f9', 18);
+      AudioEngine.playUnknownShield();
+    }
+    updateHUD();
+  }
+
+  // 结束未知球当前技能
+  function endUnknownSkill(b) {
+    if (b.unkSkill === 2) {
+      // 保留血量最大的一个分身：把本体替换为该分身的属性
+      var best = null;
+      for (var i = 0; i < b.unkClones.length; i++) {
+        var c = b.unkClones[i];
+        if (c.hp > 0 && (!best || c.hp > best.hp)) best = c;
+      }
+      if (best) {
+        b.x = best.x; b.y = best.y;
+        b.vx = best.vx; b.vy = best.vy;
+        b.hp = best.hp;
+      }
+      b.unkClones = [];
+    } else if (b.unkSkill === 1) {
+      b.unkRedMode = false;
+      var spd = Math.hypot(b.vx, b.vy) || Math.min(W, H) * 0.1;
+      var orig = Math.min(W, H) * 0.15 * 1.0; // 还原为基础速度
+      if (spd > 0) { b.vx = b.vx / spd * orig; b.vy = b.vy / spd * orig; }
+    }
+    b.unkSkill = 0;
+    b.unkSkillTimer = 0;
+    updateHUD();
+  }
+
+  /* 线段-圆碰撞检测：检测折线段是否与圆相交 */
+  function segCircleHit(points, cx, cy, cr) {
+    for (var i = 0; i < points.length - 1; i++) {
+      var x1 = points[i].x, y1 = points[i].y;
+      var x2 = points[i + 1].x, y2 = points[i + 1].y;
+      var dx = x2 - x1, dy = y2 - y1;
+      var len2 = dx * dx + dy * dy;
+      var t = len2 > 0 ? ((cx - x1) * dx + (cy - y1) * dy) / len2 : 0;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      var px = x1 + t * dx, py = y1 + t * dy;
+      if ((px - cx) * (px - cx) + (py - cy) * (py - cy) <= cr * cr) return true;
+    }
+    return false;
+  }
+
+  /* 添加/刷新道具效果到状态框 */
+  function addEffect(type, name, duration) {
+    // 同类型效果刷新时间
+    for (var i = 0; i < activeEffects.length; i++) {
+      if (activeEffects[i].type === type) {
+        activeEffects[i].timer = duration;
+        activeEffects[i].total = duration;
+        renderEffectBox();
+        return;
+      }
+    }
+    activeEffects.push({ type: type, name: name, timer: duration, total: duration });
+    renderEffectBox();
+  }
+
+  /* 渲染效果状态框 DOM（仅在增删效果时重建结构，秒数变化不重建） */
+  let effectRenderSig = '';
+  function renderEffectBox() {
+    if (!effectBox) return;
+    // 签名仅含效果数量+名称（不含倒计时），保证秒数变化时方框不闪烁
+    var sig = activeEffects.length + '|';
+    for (var i = 0; i < activeEffects.length; i++) {
+      sig += activeEffects[i].type + '|';
+    }
+    if (sig === effectRenderSig) { updateEffectTimes(); return; }
+    effectRenderSig = sig;
+    if (activeEffects.length === 0) {
+      effectBox.innerHTML = '';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < activeEffects.length; i++) {
+      var e = activeEffects[i];
+      html += '<div class="effect-item" data-idx="' + i + '">' +
+              '<span class="effect-name">' + e.name + '</span>' +
+              '<span class="effect-sep">·</span>' +
+              '<span class="effect-time">' + Math.ceil(e.timer) + '秒</span>' +
+              '</div>';
+    }
+    effectBox.innerHTML = html;
+  }
+
+  /* 仅更新秒数文本，不重建结构 */
+  function updateEffectTimes() {
+    if (!effectBox || activeEffects.length === 0) return;
+    var items = effectBox.querySelectorAll('.effect-item');
+    for (var i = 0; i < items.length && i < activeEffects.length; i++) {
+      var t = items[i].querySelector('.effect-time');
+      if (t) t.textContent = Math.ceil(activeEffects[i].timer) + '秒';
+    }
+  }
+
+  function dealDamage(attacker, defender, relSpeed) {
+    if (defender.hp <= 0) return;
+    // 钩子球 (id=20)：球体本身不造成碰撞伤害（仅爪子撞墙造成伤害，由update逻辑处理）
+    if (attacker.ballId === 20) return;
+    // 闪避 (暗影球 id=6)：递增闪避概率，闪避后重置
+    if (defender.ballId === 6) {
+      if (Math.random() < defender.dodgeChance) {
+        defender.dodgeChance = 0.30;  // 闪避成功，重置为30%
+        spawnBurst(defender.x, defender.y, '#6366f1', 8);
+        return;
+      } else {
+        defender.dodgeChance = Math.min(0.80, defender.dodgeChance + 0.10);  // 被命中，递增10%
+      }
+    }
+    // 虚空球 (id=9)：无敌期间不受伤害
+    if (defender.ballId === 9 && defender.invincible > 0) return;
+    // 碰撞伤害 = 攻击者卡片伤害值（attacker.attack，尊重0值如变换球绿态）
+    var dmg = (attacker.attack != null) ? attacker.attack : 1;
+    if (dmg <= 0) return;  // 0攻击力不造成伤害与特效
+    var isCrit = false;
+    // 钢铁球 (id=4)：50%几率减伤一半
+    if (defender.ballId === 4 && Math.random() < 0.5) { dmg *= 0.5; }
+    // 防御减伤
+    dmg *= (1 - defender.defense);
+    // 护盾球伤害转移：若defender被某护盾球套环且护盾生效，伤害转移给护盾球
+    var shieldBall = null;
+    if (playerBall && playerBall.ballId === 15 && playerBall.shieldTarget === defender && playerBall.shieldActive > 0) shieldBall = playerBall;
+    else if (enemyBall && enemyBall.ballId === 15 && enemyBall.shieldTarget === defender && enemyBall.shieldActive > 0) shieldBall = enemyBall;
+    if (shieldBall && shieldBall.hp > 0) {
+      shieldBall.hp -= dmg;
+      shieldBall.flash = 0.3;
+      showDamageNum(shieldBall.x, shieldBall.y, Math.ceil(dmg), false, shieldBall.isPlayer);
+      spawnBurst(shieldBall.x, shieldBall.y, '#22c55e', 6);
+      return;  // defender不受伤害
+    }
+    defender.hp -= dmg;
+    defender.flash = 0.3;
+    spawnBurst(defender.x, defender.y, attacker.color, isCrit ? 12 : 6);
+    // 浮动伤害数字
+    showDamageNum(defender.x, defender.y, Math.ceil(dmg), isCrit, defender.isPlayer);
+    // 击中音效
+    AudioEngine.playHit(Math.ceil(dmg), isCrit);
+    // HP条脉冲
+    var hpBar = defender.isPlayer ? hpPlayerEl : hpEnemyEl;
+    if (hpBar) {
+      hpBar.classList.remove('pulse');
+      void hpBar.offsetWidth;
+      hpBar.classList.add('pulse');
+    }
+    // 烈焰灼烧 (烈焰球 id=0)：4秒每秒2点血量
+    if (attacker.ballId === 0) { defender.dotTimer = 4; defender.dotDmg = 2; defender.burning = 4; }
+    // 雷霆充能 (雷霆球 id=2)：充能2秒后爆炸2~6随机伤害
+    if (attacker.ballId === 2) { defender.charged = 2; }
+    // 九宫球 (id=11)：碰撞时若敌方位于九宫格内，额外扣该格子数字血量
+    if (attacker.ballId === 11 && attacker.gridCells) {
+      for (var gc = 0; gc < attacker.gridCells.length; gc++) {
+        var cell = attacker.gridCells[gc];
+        if (defender.x >= cell.x && defender.x < cell.x + cell.w &&
+            defender.y >= cell.y && defender.y < cell.y + cell.h) {
+          var gridDmg = cell.num;
+          defender.hp -= gridDmg;
+          showDamageNum(defender.x, defender.y - 20, gridDmg, true, defender.isPlayer);
+          spawnBurst(defender.x, defender.y, '#84cc16', 14);
+          break;
+        }
+      }
+    }
+  }
+
+  function update(dt) {
+    if (gameOver) return;
+    elapsed += dt;
+
+    /* 道具计时器 */
+    if (speedTimer > 0) {
+      speedTimer -= dt;
+      if (speedTimer <= 0) { speedTimer = 0; speedMult = 1.0; }
+    }
+    if (blackHole) {
+      blackHole.timer -= dt;
+      blackHole.angle += dt * 3;
+      if (blackHole.timer <= 0) blackHole = null;
+    }
+    if (trap) {
+      trap.timer -= dt;
+      if (trap.timer <= 0) trap = null;
+    }
+    /* 天劫：从中央向360度发射闪电，每轮1-5道随机，持续6秒 */
+    if (tribulation) {
+      tribulation.timer -= dt;
+      tribulation.nextBolt -= dt;
+      // 每0.35秒发射一轮（每秒约3轮）
+      while (tribulation.nextBolt <= 0 && tribulation.fired < tribulation.totalBolts) {
+        var numBolts = 1 + Math.floor(Math.random() * 5);  // 1~5道随机
+        // 从中心到方框边缘的最大距离
+        var maxLen = Math.min(W, H) * 0.5 - Math.min(W, H) * 0.02;
+        for (var nb = 0; nb < numBolts; nb++) {
+          var ang = Math.random() * Math.PI * 2;          // 360度随机方向
+          // 长度随机：30%~100% 的最大长度，不超过方框边缘
+          var len = maxLen * (0.3 + Math.random() * 0.7);
+          // 颜色随机：黄色或蓝色为主
+          var isYellow = Math.random() < 0.5;
+          var boltColor = isYellow ? '#fde047' : '#3b82f6';
+          // 生成锯齿状闪电节点
+          var pts = [{ x: tribulation.x, y: tribulation.y }];
+          var segs = 5 + Math.floor(Math.random() * 3);
+          for (var s = 1; s <= segs; s++) {
+            var t = s / segs;
+            var bx = tribulation.x + Math.cos(ang) * len * t;
+            var by = tribulation.y + Math.sin(ang) * len * t;
+            // 锯齿偏移
+            var off = (s < segs) ? (Math.random() - 0.5) * len * 0.2 : 0;
+            var perp = ang + Math.PI / 2;
+            bx += Math.cos(perp) * off;
+            by += Math.sin(perp) * off;
+            pts.push({ x: bx, y: by });
+          }
+          tribulation.bolts.push({ points: pts, life: 0.4, maxLife: 0.4, color: boltColor });
+        }
+        tribulation.fired++;
+        tribulation.nextBolt += 0.35;
+        AudioEngine.playZap();
+      }
+      // 衰减活跃闪电
+      for (var bi2 = tribulation.bolts.length - 1; bi2 >= 0; bi2--) {
+        tribulation.bolts[bi2].life -= dt;
+        if (tribulation.bolts[bi2].life <= 0) tribulation.bolts.splice(bi2, 1);
+      }
+      if (tribulation.timer <= 0 && tribulation.bolts.length === 0) tribulation = null;
+    }
+    /* 效果状态框计时器递减 */
+    if (activeEffects.length > 0) {
+      var changed = false;
+      for (var ei = activeEffects.length - 1; ei >= 0; ei--) {
+        activeEffects[ei].timer -= dt;
+        if (activeEffects[ei].timer <= 0) {
+          activeEffects.splice(ei, 1);
+          changed = true;
+        }
+      }
+      renderEffectBox();
+    }
+    /* 寒冰球冰雪轨迹计时器递减 */
+    for (var iti = iceTrails.length - 1; iti >= 0; iti--) {
+      iceTrails[iti].timer -= dt;
+      if (iceTrails[iti].timer <= 0) iceTrails.splice(iti, 1);
+    }
+    iceTrailDropTimer -= dt;
+    /* 风暴球风暴标记计时器递减 */
+    for (var sti = stormMarks.length - 1; sti >= 0; sti--) {
+      stormMarks[sti].timer -= dt;
+      if (stormMarks[sti].timer <= 0) stormMarks.splice(sti, 1);
+    }
+
+    var balls = [playerBall, enemyBall].filter(function(b) { return b; });
+
+    for (var bi = 0; bi < balls.length; bi++) {
+      var b = balls[bi];
+      // 破万法球压制：递减suppressOthers，能力被压制期间跳过id专属逻辑
+      if (b.suppressOthers > 0) b.suppressOthers = Math.max(0, b.suppressOthers - dt);
+      var abilitySuppressed = (b.suppressOthers > 0);
+      // 虚空球随机属性
+      if (b.ballId === 9 && Math.random() < 0.008) {
+        b.attack = 5 + Math.random() * 15;
+        b.defense = Math.random() * 0.3;
+      }
+      // 冰冻处理：冻结期间不移动
+      if (b.freezeTimer > 0) {
+        b.freezeTimer -= dt;
+        // 寒冰冻结DoT：每秒扣1血
+        if (b.iceDotTimer > 0) {
+          b.iceDotTick += dt;
+          if (b.iceDotTick >= 1) { b.iceDotTick -= 1; b.hp -= 1; showDamageNum(b.x, b.y, 1, false, b.isPlayer); }
+          b.iceDotTimer -= dt;
+          if (b.iceDotTimer <= 0) { b.iceDotTimer = 0; b.iceDotTick = 0; }
+        }
+        // 黑洞发射：冰冻结束后调转45度并随机发射
+        if (b._blackHoleLaunch && b.freezeTimer <= 0) {
+          // 以原轨迹方向为基础，调转45度（π/4），叠加随机偏移
+          var origAng = b._bhOrigAngle;
+          var launchAng = origAng + Math.PI / 4 + (Math.random() - 0.5) * Math.PI * 0.5;
+          var launchSpd = Math.min(W, H) * 0.15;
+          b.vx = Math.cos(launchAng) * launchSpd;
+          b.vy = Math.sin(launchAng) * launchSpd;
+          // 立即将球移出黑洞范围，防止同帧被重新捕获
+          if (blackHole) {
+            var escape = blackHole.r + b.r + 4;
+            b.x = blackHole.x + Math.cos(launchAng) * escape;
+            b.y = blackHole.y + Math.sin(launchAng) * escape;
+          }
+          b._blackHoleLaunch = false;
+          b._bhCooldown = 0.4;   // 0.4秒免疫，确保远离黑洞
+          spawnBurst(b.x, b.y, b.color, 12);
+        }
+      } else if (b._vanishing > 0) {
+        // 虚空球消失中：不移动
+      } else if (b.trackFrozen || b.beingPulled) {
+        // 追踪球发射/牵引期间静止、被牵引球静止：不移动
+      } else {
+        b.x += b.vx * dt * speedMult;
+        b.y += b.vy * dt * speedMult;
+      }
+      // 黑洞免疫冷却递减
+      if (b._bhCooldown > 0) b._bhCooldown -= dt;
+      // 安全网：仅在球完全静止时给予随机速度（跳过追踪/被牵引球）
+      var spd = Math.hypot(b.vx, b.vy);
+      if (spd < 0.001 && !b.trackFrozen && !b.beingPulled && b.freezeTimer <= 0) {
+        var minSpd = Math.min(W, H) * 0.03;
+        var ra = Math.random() * Math.PI * 2;
+        b.vx = Math.cos(ra) * minSpd;
+        b.vy = Math.sin(ra) * minSpd;
+      }
+      // 拖尾
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 12) b.trail.shift();
+      // 寒冰球(id=1)：沿途投放冰雪轨迹标记，保留6秒
+      if (!abilitySuppressed && b.ballId === 1 && b.freezeTimer <= 0 && iceTrailDropTimer <= 0) {
+        iceTrails.push({ x: b.x, y: b.y, timer: 6 });
+        if (iceTrails.length > 80) iceTrails.shift();   // 上限防止过多
+        iceTrailDropTimer = 0.15;   // 每0.15秒投放一个标记
+      }
+      // 寒冰球冰雪轨迹碰撞：其他球碰到轨迹冰冻4秒
+      if (b.ballId !== 1 && b.freezeTimer <= 0 && iceTrails.length > 0) {
+        for (var itj = 0; itj < iceTrails.length; itj++) {
+          var it = iceTrails[itj];
+          var ditx = b.x - it.x, dity = b.y - it.y;
+          if (ditx * ditx + dity * dity < (b.r + b.r * 0.6) * (b.r + b.r * 0.6)) {
+            b.freezeTimer = 4;     // 冰冻4秒
+            b.iceDotTimer = 4;      // 寒冰冻结DoT：持续4秒每秒扣1血
+            b.iceDotTick = 0;
+            AudioEngine.playHit(2, false);
+            spawnBurst(b.x, b.y, '#67e8f9', 10);
+            break;
+          }
+        }
+      }
+      // 受击闪光衰减
+      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 2);
+      // 烈焰灼烧递减
+    if (b.burning > 0) b.burning = Math.max(0, b.burning - dt);
+    // 雷霆充能递减（到0时在update中处理爆炸）
+    // （charged递减和爆炸在update中处理）
+      // 墙壁反弹（被牵引球跳过，其位置由轨迹控制）
+      if (!b.beingPulled) {
+        var wallHit = false;
+        if (b.x - b.r < 0)  { b.x = b.r;     b.vx = Math.abs(b.vx); wallHit = true; }
+        if (b.x + b.r > W)  { b.x = W - b.r; b.vx = -Math.abs(b.vx); wallHit = true; }
+        if (b.y - b.r < 0)  { b.y = b.r;     b.vy = Math.abs(b.vy); wallHit = true; }
+        if (b.y + b.r > H)  { b.y = H - b.r; b.vy = -Math.abs(b.vy); wallHit = true; }
+        // 碰墙不同球不同声响（冷却防连击）
+        if (wallHit) {
+          b._bounceCd = (b._bounceCd || 0) - dt;
+          if (b._bounceCd <= 0) {
+            AudioEngine.playBounce(b.ballId);
+            b._bounceCd = 0.15;
+          }
+        }
+      }
+      // 黑洞碰撞检测：接触后吸收，冰冻1秒，1秒后调转45度并随机发射
+      if (blackHole && b.freezeTimer <= 0 && !b._blackHoleLaunch && !(b._bhCooldown > 0)) {
+        var dxh = b.x - blackHole.x;
+        var dyh = b.y - blackHole.y;
+        var disth = Math.hypot(dxh, dyh);
+        if (disth < blackHole.r + b.r) {
+          // 保存原轨迹方向，用于1秒后调转45度发射
+          b._bhOrigAngle = Math.atan2(b.vy, b.vx);
+          // 被黑洞吸收：将球吸入黑洞中心
+          b.x = blackHole.x;
+          b.y = blackHole.y;
+          b.vx = 0;
+          b.vy = 0;
+          b.freezeTimer = 1;            // 冰冻1秒
+          b._blackHoleLaunch = true;    // 标记1秒后发射
+          AudioEngine.playCollision(1.5);
+          spawnBurst(blackHole.x, blackHole.y, '#9b59ff', 14);
+        }
+      }
+      // 陷阱碰撞检测：碰到冰冻2秒并每秒减少2点血量
+      if (trap && b.freezeTimer <= 0 && b.dotTimer <= 0) {
+        var dxt = b.x - trap.x;
+        var dyt = b.y - trap.y;
+        var distt = Math.hypot(dxt, dyt);
+        if (distt < trap.r + b.r) {
+          b.freezeTimer = 2;   // 冰冻2秒
+          b.dotTimer = 2;       // 2秒持续伤害
+          b.dotDmg = 2;         // 每秒2点伤害
+          AudioEngine.playHit(2, false);
+          spawnBurst(b.x, b.y, '#67e8f9', 10);
+        }
+      }
+      // 天劫闪电碰撞检测：碰到闪电减5血
+      if (tribulation && !b._zapHit) {
+        for (var bi3 = 0; bi3 < tribulation.bolts.length; bi3++) {
+          var bolt = tribulation.bolts[bi3];
+          if (segCircleHit(bolt.points, b.x, b.y, b.r)) {
+            b.hp -= 5;
+            b._zapHit = true;
+            (function(bb) { setTimeout(function() { bb._zapHit = false; }, 200); })(b);
+            AudioEngine.playHit(5, true);
+            spawnBurst(b.x, b.y, bolt.color, 14);
+            showDamageNum(b.x, b.y, 5, true, !b.isPlayer);
+            break;
+          }
+        }
+      }
+      // 无规则运动：偶尔随机偏转
+      if (Math.random() < 0.02) {
+        var a2 = Math.atan2(b.vy, b.vx) + (Math.random() - 0.5) * 0.6;
+        var spd = Math.hypot(b.vx, b.vy);
+        b.vx = Math.cos(a2) * spd;
+        b.vy = Math.sin(a2) * spd;
+      }
+      // 持续伤害 (中毒/燃烧)：离散扣血，每秒1次
+      if (b.dotTimer > 0) {
+        b.dotTickTimer += dt;
+        if (b.dotTickTimer >= 1) {
+          b.dotTickTimer -= 1;
+          b.hp -= b.dotDmg;
+          showFloatText(b.x, b.y - b.r - 5, '-' + b.dotDmg, '#a855f7', false);
+        }
+        b.dotTimer -= dt;
+      }
+      // 圣光球回血 (id=5)：每3秒恢复1点+绿色+1特效
+      if (!abilitySuppressed && b.ballId === 5 && b.hp > 0 && b.hp < b.maxHp) {
+        b.healTimer += dt;
+        if (b.healTimer >= 3) {
+          b.healTimer = 0;
+          b.hp = Math.min(b.maxHp, b.hp + 1);
+          showFloatText(b.x, b.y + b.r + 15, '+1', '#4ade80', false);
+        }
+      }
+      // 雷霆球自身 (id=2)：每秒发射闪电特效
+      if (!abilitySuppressed && b.ballId === 2) {
+        b.thunderTimer += dt;
+        if (b.thunderTimer >= 1) {
+          b.thunderTimer = 0;
+          spawnBurst(b.x, b.y, '#fbbf24', 6);
+        }
+      }
+      // 风暴球 (id=7)：每2~3秒沿途投放风暴标记
+      if (!abilitySuppressed && b.ballId === 7 && b.freezeTimer <= 0) {
+        b.stormTimer += dt;
+        if (b.stormTimer >= 2 + Math.random()) {
+          b.stormTimer = 0;
+          stormMarks.push({ x: b.x, y: b.y, r: b.r * 1.2, timer: 10 });
+          if (stormMarks.length > 20) stormMarks.shift();
+        }
+      }
+      // 隐形球 (id=12)：呼吸灯半径 + 增大后基础半径翻倍（上限塞满屏幕）
+      if (!abilitySuppressed && b.ballId === 12) {
+        var capR12 = Math.min(W, H) * 0.45;
+        var baseR12 = Math.min(capR12, b.invisBaseR * Math.pow(1.5, b.invisGrown));
+        b.r = baseR12 * (1 + Math.sin(elapsed * 3) * 0.15);
+      }
+      // 变换球 (id=13)：每2秒在红黄绿三色间循环，同步attack与color
+      if (!abilitySuppressed && b.ballId === 13) {
+        b.morphTimer -= dt;
+        if (b.morphTimer <= 0) {
+          b.morphState = (b.morphState + 1) % 3;  // 0红→1黄→2绿→0红
+          b.morphTimer = 2;
+          // 同步攻击力与颜色：红7/黄2/绿0
+          b.attack = [7, 2, 0][b.morphState];
+          b.color  = ['#ef4444', '#fbbf24', '#22c55e'][b.morphState];
+          spawnBurst(b.x, b.y, b.color, 8);
+        }
+      }
+      // 吸血球 (id=14)：状态机 idle→draining(3秒冻结吸血)→cooldown(3秒)
+      if (!abilitySuppressed && b.ballId === 14) {
+        if (b.drainState === 'draining') {
+          // 目标死亡或失效：提前结束吸血进入冷却
+          if (!b.drainTarget || b.drainTarget.hp <= 0) {
+            b.drainState = 'cooldown';
+            b.drainTimer = 3;
+            b.drainTarget = null;
+          } else {
+            b.drainTimer -= dt;
+            b.drainTickTimer -= dt;
+            // 每1秒扣对方2血、自身回2血
+            if (b.drainTickTimer <= 0) {
+              b.drainTickTimer += 1;
+              b.drainTarget.hp -= 2;
+              b.hp = Math.min(b.maxHp, b.hp + 2);
+              showDamageNum(b.drainTarget.x, b.drainTarget.y, 2, false, b.drainTarget.isPlayer);
+              showFloatText(b.x, b.y + b.r + 15, '+2', '#4ade80', false);
+              spawnBurst(b.drainTarget.x, b.drainTarget.y, '#dc2626', 8);
+            }
+            // 双方持续冻结，保持剩余drainTimer
+            b.freezeTimer = b.drainTimer;
+            b.drainTarget.freezeTimer = b.drainTimer;
+            if (b.drainTimer <= 0) {
+              b.drainState = 'cooldown';
+              b.drainTimer = 3;
+              b.drainTarget = null;
+            }
+          }
+        } else if (b.drainState === 'cooldown') {
+          b.drainTimer -= dt;
+          if (b.drainTimer <= 0) {
+            b.drainState = 'idle';
+            b.drainTimer = 0;
+          }
+        }
+      }
+      // 虚空球 (id=9)：每5秒瞬移消失1秒，重现后2秒无敌
+      if (!abilitySuppressed && b.ballId === 9) {
+        b.teleportTimer -= dt;
+        if (b.invincible > 0) {
+          b.invincible -= dt;
+          if (b.invincible <= 0) b.invincible = 0;
+        }
+        if (b.teleportTimer <= 0 && b.invincible <= 0) {
+          // 瞬移：消失1秒后在随机位置重现
+          b._vanishing = 1;  // 标记消失中
+          b.teleportTimer = 5;
+        }
+        if (b._vanishing > 0) {
+          b._vanishing -= dt;
+          if (b._vanishing <= 0) {
+            b._vanishing = 0;
+            // 在随机位置重现
+            b.x = b.r + Math.random() * (W - b.r * 2);
+            b.y = b.r + Math.random() * (H - b.r * 2);
+            b.invincible = 2;  // 2秒无敌
+            spawnBurst(b.x, b.y, '#ec4899', 14);
+          }
+        }
+      }
+      // 追踪球 (id=10)：每5秒发射光点反弹追踪99秒，命中后牵引敌方缓慢沿轨迹回程+每秒扣1血
+      if (!abilitySuppressed && b.ballId === 10) {
+        if (b.trackState === 'idle') {
+          if (!b.trackFrozen) {
+            b.trackTimer -= dt;
+            if (b.trackTimer <= 0) {
+              // 发射光点：静止并发射
+              b.trackFrozen = true;
+              b.trackState = 'shooting';
+              b.trackTimer = 99;  // 光点可维持99秒直至命中
+              b.trackPath = [];
+              var sang = Math.random() * Math.PI * 2;
+              var spd = b.origSpeed * 3;  // 光点速度为球原速3倍
+              b.trackDot = { x: b.x, y: b.y, vx: Math.cos(sang) * spd, vy: Math.sin(sang) * spd };
+              AudioEngine.playZap();
+            }
+          }
+        } else if (b.trackState === 'shooting' && b.trackDot) {
+          // 追踪球发射期间静止不动
+          b.vx = 0; b.vy = 0;
+          b.trackFrozen = true;
+          var d = b.trackDot;
+          d.x += d.vx * dt * speedMult;
+          d.y += d.vy * dt * speedMult;
+          // 墙壁反弹（碰墙叮声，冷却防连击）
+          var dotHit = false;
+          if (d.x < 0) { d.x = 0; d.vx = Math.abs(d.vx); dotHit = true; }
+          if (d.x > W) { d.x = W; d.vx = -Math.abs(d.vx); dotHit = true; }
+          if (d.y < 0) { d.y = 0; d.vy = Math.abs(d.vy); dotHit = true; }
+          if (d.y > H) { d.y = H; d.vy = -Math.abs(d.vy); dotHit = true; }
+          if (dotHit) {
+            b._dotBounceCd = (b._dotBounceCd || 0) - dt;
+            if (b._dotBounceCd <= 0) {
+              AudioEngine.playBounce(-1);  // 光点清脆叮声
+              b._dotBounceCd = 0.12;
+            }
+          }
+          // 记录轨迹（完整保留，确保白线始终连到追踪球）
+          b.trackPath.push({ x: d.x, y: d.y });
+          // 检测命中敌方球
+          var foe = b.isPlayer ? enemyBall : playerBall;
+          if (foe && foe.hp > 0) {
+            var fdx = foe.x - d.x, fdy = foe.y - d.y;
+            if (fdx * fdx + fdy * fdy < (foe.r + b.r * 0.3) * (foe.r + b.r * 0.3)) {
+              // 命中：进入牵引状态，敌方沿轨迹回程
+              b.trackState = 'pulling';
+              b.trackTarget = foe;
+              foe.beingPulled = true;
+              b.trackPullIdx = b.trackPath.length - 1;
+              b.trackPullTick = 0;
+              b.trackDot = null;
+              spawnBurst(foe.x, foe.y, '#fbbf24', 12);
+              AudioEngine.playHit(4, false);
+            }
+          }
+          // 超时保护：99秒未命中则取消
+          b.trackTimer -= dt;
+          if (b.trackTimer <= 0) {
+            b.trackState = 'idle';
+            b.trackFrozen = false;
+            b.trackDot = null;
+            b.trackPath = [];
+            b.trackTimer = 5;
+          }
+        } else if (b.trackState === 'pulling' && b.trackTarget) {
+          // 追踪球牵引期间静止
+          b.vx = 0; b.vy = 0;
+          b.trackFrozen = true;
+          var foe2 = b.trackTarget;
+          if (foe2.hp > 0) {
+            // 沿轨迹回程移动
+            if (b.trackPullIdx > 0) {
+              var step = b.trackPath[b.trackPullIdx];
+              var targetStep = b.trackPath[Math.max(0, b.trackPullIdx - 1)];
+              // 向前一个轨迹点移动
+              var dxs = targetStep.x - foe2.x, dys = targetStep.y - foe2.y;
+              var ds = Math.hypot(dxs, dys);
+              var moveSpd = (foe2.origSpeed || Math.min(W, H) * 0.15) * 3;  // 3倍原速沿轨迹移动
+              if (ds < moveSpd * dt) {
+                foe2.x = targetStep.x; foe2.y = targetStep.y;
+                b.trackPullIdx--;
+              } else {
+                foe2.x += (dxs / ds) * moveSpd * dt;
+                foe2.y += (dys / ds) * moveSpd * dt;
+              }
+              foe2.vx = 0; foe2.vy = 0;  // 牵引期间敌方不能自由移动
+            }
+            // 每秒扣2血
+            b.trackPullTick += dt;
+            if (b.trackPullTick >= 1) {
+              b.trackPullTick -= 1;
+              foe2.hp -= 2;
+              showDamageNum(foe2.x, foe2.y, 2, false, foe2.isPlayer);
+            }
+            // 必须走完全部轨迹才算结束，中途碰到追踪球不算
+            if (b.trackPullIdx <= 0) {
+              foe2.beingPulled = false;
+              // 被勾球走完轨迹后恢复原来速度
+              var fang = Math.random() * Math.PI * 2;
+              var fspd = foe2.origSpeed || Math.min(W, H) * 0.15;  // 恢复原来速度
+              foe2.vx = Math.cos(fang) * fspd;
+              foe2.vy = Math.sin(fang) * fspd;
+              spawnBurst(foe2.x, foe2.y, '#fbbf24', 8);
+              b.trackState = 'idle';
+              b.trackTarget = null;
+              b.trackFrozen = false;
+              b.trackPath = [];
+              b.trackTimer = 5;
+              // 恢复追踪球速度
+              var reang = Math.random() * Math.PI * 2;
+              var respd = Math.min(W, H) * 0.15;
+              b.vx = Math.cos(reang) * respd;
+              b.vy = Math.sin(reang) * respd;
+              spawnBurst(b.x, b.y, '#2563eb', 10);
+            }
+          } else {
+            // 敌方已死，取消
+            if (b.trackTarget) b.trackTarget.beingPulled = false;
+            b.trackState = 'idle';
+            b.trackTarget = null;
+            b.trackFrozen = false;
+            b.trackPath = [];
+            b.trackTimer = 5;
+          }
+        }
+      }
+      // 九宫球 (id=11)：每6秒生成九宫格存在4秒，碰撞按所在格子扣血
+      if (!abilitySuppressed && b.ballId === 11) {
+        if (b.gridTimer > 0) {
+          b.gridTimer -= dt;
+          if (b.gridTimer <= 0) { b.gridTimer = 0; b.gridCells = null; }
+        } else {
+          b.gridSkillTimer -= dt;
+          if (b.gridSkillTimer <= 0) {
+            b.gridSkillTimer = 6;
+            b.gridTimer = 4;
+            // 生成3x3九宫格，随机分配数字
+            var nums = [8, 33, 9, 11, 14, 3, 1, 22, 50];
+            // 洗牌
+            for (var si = nums.length - 1; si > 0; si--) {
+              var sj = Math.floor(Math.random() * (si + 1));
+              var tmp = nums[si]; nums[si] = nums[sj]; nums[sj] = tmp;
+            }
+            var gw = W / 3, gh = H / 3;
+            b.gridCells = [];
+            for (var gi = 0; gi < 9; gi++) {
+              var gx = (gi % 3) * gw;
+              var gy = Math.floor(gi / 3) * gh;
+              b.gridCells.push({ x: gx, y: gy, w: gw, h: gh, num: nums[gi] });
+            }
+            spawnBurst(b.x, b.y, '#84cc16', 14);
+          }
+        }
+      }
+      // 雷霆充能 (id=2被充能)：2秒后爆炸2~6随机伤害
+      if (b.charged > 0) {
+        b.charged -= dt;
+        if (b.charged <= 0) {
+          b.charged = 0;
+          var blastDmg = 2 + Math.floor(Math.random() * 5);  // 2~6
+          b.hp -= blastDmg;
+          b.flash = 0.5;
+          showDamageNum(b.x, b.y, blastDmg, true, b.isPlayer);
+          spawnBurst(b.x, b.y, '#fbbf24', 16);
+          AudioEngine.playHit(blastDmg, true);
+          updateHUD();
+        }
+      }
+      // 毒雾球 (id=3)：更新环绕光球角度
+      if (!abilitySuppressed && b.ballId === 3 && b.poisonOrbs.length > 0) {
+        for (var pi = 0; pi < b.poisonOrbs.length; pi++) {
+          b.poisonOrbs[pi].ang += dt * 1.2;   // 旋转
+        }
+      }
+      // 毒雾球光球碰撞：其他球碰到光球→持续1/秒×6秒
+      if (b.ballId !== 3 && b.dotTimer <= 0) {
+        var poisonBall = (playerBall && playerBall.ballId === 3) ? playerBall : (enemyBall && enemyBall.ballId === 3) ? enemyBall : null;
+        if (poisonBall && poisonBall.poisonOrbs.length > 0) {
+          var orbR = poisonBall.r * 0.25;
+          for (var pj = 0; pj < poisonBall.poisonOrbs.length; pj++) {
+            var orb = poisonBall.poisonOrbs[pj];
+            var ox = poisonBall.x + Math.cos(orb.ang) * orb.dist;
+            var oy = poisonBall.y + Math.sin(orb.ang) * orb.dist;
+            var ddx = b.x - ox, ddy = b.y - oy;
+            if (ddx * ddx + ddy * ddy < (b.r + orbR) * (b.r + orbR)) {
+              b.dotTimer = 6;
+              b.dotDmg = 1;
+              showFloatText(b.x, b.y + b.r + 15, '毒素攻击 -1', '#a855f7', false);
+              AudioEngine.playHit(1, false);
+              spawnBurst(ox, oy, '#a855f7', 6);
+              break;
+            }
+          }
+        }
+      }
+      // 风暴球风暴碰撞：其他球碰到风暴→冰冻4秒+每秒2血；每个风暴只冻结一次，4秒后自然消失
+      if (b.ballId !== 7 && b.freezeTimer <= 0 && stormMarks.length > 0) {
+        for (var smi = 0; smi < stormMarks.length; smi++) {
+          var sm = stormMarks[smi];
+          if (sm.used) continue;                       // 已冻结过敌人的风暴不再重复触发
+          var smdx = b.x - sm.x, smdy = b.y - sm.y;
+          if (smdx * smdx + smdy * smdy < (b.r + sm.r) * (b.r + sm.r)) {
+            b.freezeTimer = 4;
+            b.dotTimer = 4;
+            b.dotDmg = 2;
+            sm.used = true;                            // 标记已使用，防止重复冻结
+            sm.timer = 4;                              // 风暴随冰冻结束自然消失（4秒）
+            showFloatText(b.x, b.y + b.r + 15, '风暴冰冻 -2', '#06b6d4', false);
+            AudioEngine.playHit(2, false);
+            spawnBurst(sm.x, sm.y, '#06b6d4', 10);
+            break;
+          }
+        }
+      }
+      // 护盾球 (id=15)：丢环套住敌方，套环期间敌方受伤害转移给护盾球
+      if (!abilitySuppressed && b.ballId === 15) {
+        // 冷却递减
+        if (b.shieldCooldown > 0) b.shieldCooldown = Math.max(0, b.shieldCooldown - dt);
+        // 套环生效递减，归零时清空目标并进入冷却
+        if (b.shieldActive > 0) {
+          b.shieldActive = Math.max(0, b.shieldActive - dt);
+          if (b.shieldActive <= 0) {
+            b.shieldTarget = null;
+            b.shieldCooldown = 11;
+          }
+        }
+        // 仅冷却结束才计时丢环
+        if (b.shieldCooldown <= 0) {
+          b.shieldSkillTimer -= dt;
+          if (b.shieldSkillTimer <= 0 && b.shieldRingExpand <= 0 && !b.shieldTarget && b.shieldActive <= 0) {
+            b.shieldRingExpand = b.r;  // 从球半径开始向外扩散丢环
+          }
+        }
+        // 圆环扩散：直到覆盖全屏
+        if (b.shieldRingExpand > 0) {
+          b.shieldRingExpand += dt * Math.min(W, H) * 1.5;
+          // 圆环碰到敌方球（距离在圆环半径±20px内）且尚未套环
+          var foe15 = b.isPlayer ? enemyBall : playerBall;
+          if (foe15 && foe15.hp > 0 && !b.shieldTarget) {
+            var dR = Math.hypot(foe15.x - b.x, foe15.y - b.y);
+            if (Math.abs(dR - b.shieldRingExpand) <= 20 + foe15.r) {
+              b.shieldTarget = foe15;        // 护盾球指向被套环球（供dealDamage查找）
+              b.shieldActive = 11;
+              b.shieldRingExpand = 0;        // 圆环收缩回，套在敌方身上
+              b.shieldSkillTimer = 7;        // 套环成功后重置丢环计时
+              spawnBurst(foe15.x, foe15.y, '#22c55e', 12);
+            }
+          }
+          // 覆盖全屏仍未碰到：重置计时
+          if (b.shieldRingExpand >= Math.hypot(W, H)) {
+            b.shieldRingExpand = 0;
+            b.shieldSkillTimer = 7;
+          }
+        }
+      }
+      // 化形球 (id=17)：留影子，2个影子后冻结并形成三角连线伤敌
+      if (!abilitySuppressed && b.ballId === 17) {
+        if (b.morphCooldown > 0) b.morphCooldown = Math.max(0, b.morphCooldown - dt);
+        // 冷却结束才计时留影
+        if (b.morphCooldown <= 0) {
+          b.morphShadowTimer -= dt;
+          if (b.morphShadowTimer <= 0 && b.morphShadows.length < 2) {
+            b.morphShadows.push({ x: b.x, y: b.y });
+            b.morphShadowTimer = 3;
+            spawnBurst(b.x, b.y, '#f43f5e', 8);
+          }
+        }
+        // 留够2个影子且未触发：冻结+三角连线
+        if (b.morphShadows.length >= 2 && b.morphFreezeTimer <= 0 && b.morphTriangleTimer <= 0) {
+          b.morphFreezeTimer = 4;
+          b.morphTriangleTimer = 4;
+        }
+        // 化形球自己不冻结，可自由移动（只递减计时）
+        if (b.morphFreezeTimer > 0) {
+          b.morphFreezeTimer = Math.max(0, b.morphFreezeTimer - dt);
+        }
+        // 三角连线递减，归零清空影子和进入冷却
+        if (b.morphTriangleTimer > 0) {
+          b.morphTriangleTimer = Math.max(0, b.morphTriangleTimer - dt);
+          // 三角连线伤害：敌方碰线每秒扣2血并冻结对方
+          if (b.morphShadows.length >= 2) {
+            var foe17 = b.isPlayer ? enemyBall : playerBall;
+            if (foe17 && foe17.hp > 0) {
+              var triPts = [{ x: b.x, y: b.y }, b.morphShadows[0], b.morphShadows[1], { x: b.x, y: b.y }];
+              if (segCircleHit(triPts, foe17.x, foe17.y, foe17.r + 15)) {
+                foe17.freezeTimer = Math.max(foe17.freezeTimer, 1.5);  // 冻结对方
+                b._triTick = (b._triTick || 0) + dt;
+                if (b._triTick >= 1) {
+                  b._triTick -= 1;
+                  foe17.hp -= 2;
+                  showDamageNum(foe17.x, foe17.y, 2, false, foe17.isPlayer);
+                  spawnBurst(foe17.x, foe17.y, '#f43f5e', 6);
+                }
+              }
+            }
+            if (b.morphTriangleTimer <= 0) {
+              b.morphShadows = [];
+              b.morphCooldown = 4;
+              b._triTick = 0;
+            }
+          }
+        }
+      }
+      // 奥特曼球 (id=18)：跟踪激光
+      if (!abilitySuppressed && b.ballId === 18) {
+        var foe18 = b.isPlayer ? enemyBall : playerBall;
+        // 冷却递减，归零后才可发射
+        if (b.ultraCooldown > 0) b.ultraCooldown = Math.max(0, b.ultraCooldown - dt);
+        // 冷却结束才计时发射
+        if (b.ultraCooldown <= 0 && b.ultraFiring <= 0) {
+          b.ultraSkillTimer -= dt;
+          // 最后1秒：胸前十字架蓄力显现
+          if (b.ultraSkillTimer <= 1) {
+            b.ultraCharge = Math.min(1, b.ultraCharge + dt * 2);  // 渐显
+          } else {
+            b.ultraCharge = 0;
+          }
+          if (b.ultraSkillTimer <= 0) {
+            b.ultraFiring = 4;   // 开始发射4秒
+            b.ultraTick = 0;
+            AudioEngine.playUltra();
+          }
+        }
+        // 发射期间：球冻结不动，每秒扣对方5血
+        if (b.ultraFiring > 0) {
+          b.vx = 0; b.vy = 0;
+          b.freezeTimer = b.ultraFiring;   // 让通用冻结逻辑生效
+          b.ultraCharge = 1;                 // 发射期间十字架持续发光
+          b.ultraTick += dt;
+          if (b.ultraTick >= 1) {
+            b.ultraTick -= 1;
+            if (foe18 && foe18.hp > 0) {
+              foe18.hp -= 5;
+              showDamageNum(foe18.x, foe18.y, 5, false, foe18.isPlayer);
+              spawnBurst(foe18.x, foe18.y, '#ef4444', 8);
+            }
+          }
+          // 持续光束音效：每0.35秒触发一次，模拟激光持续发射
+          b.ultraBeamTimer -= dt;
+          if (b.ultraBeamTimer <= 0) {
+            AudioEngine.playUltraBeam();
+            b.ultraBeamTimer = 0.35;
+          }
+          b.ultraFiring = Math.max(0, b.ultraFiring - dt);
+          // 发射结束：进入冷却
+          if (b.ultraFiring <= 0) {
+            b.ultraCooldown = 7;
+            b.ultraSkillTimer = 5;
+            b.ultraCharge = 0;
+            b.ultraBeamTimer = 0;
+          }
+        }
+      }
+      // 12符咒球 (id=19)：12生肖效果
+      if (!abilitySuppressed && b.ballId === 19) {
+        var foe19 = b.isPlayer ? enemyBall : playerBall;
+        var ZODIAC_CHARS = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+        // 效果生效中
+        if (b.zodiacEffectTimer > 0) {
+          b.zodiacEffectTimer = Math.max(0, b.zodiacEffectTimer - dt);
+          b.zodiacTick += dt;
+          // 龙(4)效果：球静止发射激光
+          if (b.zodiacEffectType === 4) {
+            b.vx = 0; b.vy = 0;
+            b.freezeTimer = Math.max(b.freezeTimer, b.zodiacEffectTimer);
+          }
+          // 每秒触发效果
+          if (b.zodiacTick >= 1) {
+            b.zodiacTick -= 1;
+            switch (b.zodiacEffectType) {
+              case 0: // 鼠：小人物碰到敌方造成1伤害
+                if (b.zodiacMini && foe19 && foe19.hp > 0) {
+                  var dxm = foe19.x - b.zodiacMini.x;
+                  var dym = foe19.y - b.zodiacMini.y;
+                  if (Math.hypot(dxm, dym) < foe19.r + b.r * 0.3) {
+                    foe19.hp -= 1;
+                    showDamageNum(foe19.x, foe19.y, 1, false, foe19.isPlayer);
+                  }
+                }
+                break;
+              case 4: // 龙：每秒4伤害
+                if (foe19 && foe19.hp > 0) {
+                  foe19.hp -= 4;
+                  showDamageNum(foe19.x, foe19.y, 4, false, foe19.isPlayer);
+                  spawnBurst(foe19.x, foe19.y, '#ef4444', 8);
+                }
+                break;
+              case 6: // 马：每秒+2血（绿色+2显示）
+                b.hp = Math.min(b.maxHp, b.hp + 2);
+                showFloatText(b.x, b.y - b.r - 8 * devicePixelRatio, '+2', '#4ade80', false);
+                spawnBurst(b.x, b.y, '#22c55e', 6);
+                break;
+              case 7: // 羊：每秒敌方-1血
+                if (foe19 && foe19.hp > 0) {
+                  foe19.hp -= 1;
+                  showDamageNum(foe19.x, foe19.y, 1, false, foe19.isPlayer);
+                }
+                break;
+              case 11: // 猪：前4秒每秒8伤害
+                if (b.zodiacEffectTimer >= 3 && foe19 && foe19.hp > 0) {
+                  foe19.hp -= 8;
+                  showDamageNum(foe19.x, foe19.y, 8, false, foe19.isPlayer);
+                  spawnBurst(foe19.x, foe19.y, '#ef4444', 10);
+                }
+                break;
+            }
+          }
+          // 鼠小人物每帧追踪敌方移动
+          if (b.zodiacMini && foe19) {
+            var dxm2 = foe19.x - b.zodiacMini.x;
+            var dym2 = foe19.y - b.zodiacMini.y;
+            var dm2 = Math.hypot(dxm2, dym2) || 1;
+            var mspd = Math.min(W, H) * 0.25;
+            b.zodiacMini.x += (dxm2 / dm2) * mspd * dt * speedMult;
+            b.zodiacMini.y += (dym2 / dm2) * mspd * dt * speedMult;
+          }
+          // 羊分身小球追踪敌方
+          if (b.zodiacClone && b.zodiacEffectType === 7 && foe19) {
+            var dxc = foe19.x - b.zodiacClone.x;
+            var dyc = foe19.y - b.zodiacClone.y;
+            var dclen = Math.hypot(dxc, dyc) || 1;
+            var cspd = Math.min(W, H) * 0.15;
+            b.zodiacClone.x += (dxc / dclen) * cspd * dt * speedMult;
+            b.zodiacClone.y += (dyc / dclen) * cspd * dt * speedMult;
+          }
+          // 虎分身移动 + 墙壁反弹 + 碰撞敌方
+          if (b.zodiacClone && b.zodiacEffectType === 2) {
+            var cl2 = b.zodiacClone;
+            cl2.x += cl2.vx * dt * speedMult;
+            cl2.y += cl2.vy * dt * speedMult;
+            if (cl2.x - b.r < 0) { cl2.x = b.r; cl2.vx = Math.abs(cl2.vx); }
+            if (cl2.x + b.r > W) { cl2.x = W - b.r; cl2.vx = -Math.abs(cl2.vx); }
+            if (cl2.y - b.r < 0) { cl2.y = b.r; cl2.vy = Math.abs(cl2.vy); }
+            if (cl2.y + b.r > H) { cl2.y = H - b.r; cl2.vy = -Math.abs(cl2.vy); }
+            if (foe19 && foe19.hp > 0) {
+              var cdx = foe19.x - cl2.x, cdy = foe19.y - cl2.y;
+              if (Math.hypot(cdx, cdy) < foe19.r + b.r) {
+                cl2._tick = (cl2._tick || 0) + dt;
+                if (cl2._tick >= 1) {
+                  cl2._tick -= 1;
+                  foe19.hp -= 2;
+                  showDamageNum(foe19.x, foe19.y, 2, false, foe19.isPlayer);
+                }
+              }
+            }
+          }
+          // 效果结束清理
+          if (b.zodiacEffectTimer <= 0) {
+            var prevType = b.zodiacEffectType;
+            if (prevType === 1) b.attack = 2;        // 牛恢复attack
+            if (prevType === 3) {                   // 兔恢复原速
+              var sp3 = Math.hypot(b.vx, b.vy);
+              if (sp3 > 0.001) { b.vx = (b.vx / sp3) * b.origSpeed; b.vy = (b.vy / sp3) * b.origSpeed; }
+            }
+            if (prevType === 5) b.attack = 2;        // 蛇恢复attack
+            if (prevType === 9) {                   // 鸡恢复速度并回到方框随机位置
+              var sp9 = Math.hypot(b.vx, b.vy);
+              if (sp9 > 0.001) { b.vx = (b.vx / sp9) * b.origSpeed; b.vy = (b.vy / sp9) * b.origSpeed; }
+              b.x = b.r + Math.random() * (W - 2 * b.r);
+              b.y = b.r + Math.random() * (H - 2 * b.r);
+            }
+            if (prevType === 10 && b._origDefense != null) b.defense = b._origDefense;  // 狗恢复防御
+            if (prevType === 2 && b.zodiacClone) {  // 虎：血量高的留下
+              if (b.zodiacClone.hp >= b.hp) {
+                b.hp = b.zodiacClone.hp;
+                b.x = b.zodiacClone.x;
+                b.y = b.zodiacClone.y;
+              }
+            }
+            b.zodiacClone = null;
+            b.zodiacMini = null;
+            b.zodiacEffectType = -1;
+            b.zodiacTimer = 5;                       // 重置召唤周期
+          }
+        } else {
+          // 未有效果：召唤周期
+          b.zodiacTimer -= dt;
+          // 生成12生肖字围绕球
+          if (b.zodiacTimer <= 0 && b.zodiacChars.length === 0 && b.zodiacRotTimer <= 0 && b.zodiacWaitTimer <= 0) {
+            for (var zi = 0; zi < 12; zi++) {
+              b.zodiacChars.push({ char: ZODIAC_CHARS[zi], ang: (zi / 12) * Math.PI * 2 });
+            }
+            b.zodiacRotTimer = 3;
+            AudioEngine.playZodiacSummon();
+          }
+          // 旋转中
+          if (b.zodiacRotTimer > 0) {
+            b.zodiacRotTimer = Math.max(0, b.zodiacRotTimer - dt);
+            for (var zr = 0; zr < b.zodiacChars.length; zr++) b.zodiacChars[zr].ang += dt * 2;
+            if (b.zodiacRotTimer <= 0) b.zodiacWaitTimer = 4;
+          }
+          // 等待中
+          if (b.zodiacWaitTimer > 0) {
+            b.zodiacWaitTimer = Math.max(0, b.zodiacWaitTimer - dt);
+            for (var zw = 0; zw < b.zodiacChars.length; zw++) b.zodiacChars[zw].ang += dt * 2;
+            if (b.zodiacWaitTimer <= 0) {
+              // 随机选一个字，放大显示0.5秒
+              var randIdx = Math.floor(Math.random() * b.zodiacChars.length);
+              b.zodiacActive = { char: b.zodiacChars[randIdx].char, idx: randIdx, biggerTimer: 0.5 };
+            }
+          }
+          // 激活字放大显示倒计时归零后启动效果
+          if (b.zodiacActive) {
+            b.zodiacActive.biggerTimer -= dt;
+            if (b.zodiacActive.biggerTimer <= 0) {
+              var idx = b.zodiacActive.idx;
+              b.zodiacEffectType = idx;
+              b.zodiacEffectTimer = 7;
+              AudioEngine.playZodiacActivate();
+              b.zodiacTick = 0;
+              b.zodiacChars = [];     // 清空字列表
+              b.zodiacActive = null;
+              // 初始化效果专属对象
+              if (idx === 0) b.zodiacMini = { x: b.x, y: b.y, vx: 0, vy: 0 };   // 鼠：小人物
+              if (idx === 2) {                                                    // 虎：分身
+                var halfHp = Math.max(1, Math.floor(b.hp / 2));
+                b.zodiacClone = { x: b.x + b.r, y: b.y, vx: -b.vy, vy: b.vx, hp: halfHp };
+                b.hp = Math.max(1, b.hp - halfHp);
+              }
+              if (idx === 7) b.zodiacClone = { x: b.x, y: b.y };                 // 羊：透明小球
+              if (idx === 1) b.attack = 7;                                        // 牛：attack临时=7
+              if (idx === 3) { b.vx *= 20; b.vy *= 20; }                          // 兔：速度×20
+              if (idx === 5) b.attack = 0;                                        // 蛇：attack临时0
+              if (idx === 9) { b.vx *= 3; b.vy *= 3; }                            // 鸡：跳出方框全屏反弹
+              if (idx === 10) {                                                   // 狗：不受伤害
+                if (b._origDefense == null) b._origDefense = b.defense;
+                b.defense = 1.0;
+              }
+            }
+          }
+        }
+      }
+      // 钩子球 (id=20)：爪子抓敌旋转
+      if (!abilitySuppressed && b.ballId === 20) {
+        var foe20 = b.isPlayer ? enemyBall : playerBall;
+        // 冷却递减，归零后才可启动
+        if (b.hookCooldown > 0) b.hookCooldown = Math.max(0, b.hookCooldown - dt);
+        // 冷却结束时启动倒计时
+        if (b.hookCooldown <= 0 && b.hookActive <= 0) {
+          b.hookSkillTimer -= dt;
+          if (b.hookSkillTimer <= 0) {
+            b.hookActive = 3;        // 开始3秒特效
+            b.hookAngle = 0;
+            AudioEngine.playHook();
+          }
+        }
+        // 特效期间：爪子旋转 + 抓敌 + 撞墙扣血
+        if (b.hookActive > 0) {
+          // 10倍速旋转（10圈/秒）
+          b.hookAngle -= dt * Math.PI * 2 * 10;  // 逆时针旋转
+          var hookR = b.r * 3.5;
+          // 左侧爪末端
+          var lpX = b.x + Math.cos(b.hookAngle) * hookR;
+          var lpY = b.y + Math.sin(b.hookAngle) * hookR;
+          // 右侧爪末端（对面方向）
+          var rpX = b.x + Math.cos(b.hookAngle + Math.PI) * hookR;
+          var rpY = b.y + Math.sin(b.hookAngle + Math.PI) * hookR;
+          // 被抓球死亡则释放
+          if (b.hookTarget && b.hookTarget.hp <= 0) b.hookTarget = null;
+          // 未抓球时检测敌方碰到爪子（距离爪子末端 < foe.r+10）
+          if (!b.hookTarget && foe20 && foe20.hp > 0) {
+            var distL = Math.hypot(foe20.x - lpX, foe20.y - lpY);
+            var distR = Math.hypot(foe20.x - rpX, foe20.y - rpY);
+            if (distL < foe20.r + 10 || distR < foe20.r + 10) {
+              b.hookTarget = foe20;                 // 被抓
+              b._hookSide = (distL <= distR) ? 0 : 1;   // 记录哪侧爪子（0左1右）
+              b._hookWallCd = 0;
+              AudioEngine.playHookGrab();
+            }
+          }
+          // 被抓球跟随爪子末端（粘在爪子上一起旋转）
+          if (b.hookTarget) {
+            var hkT = b.hookTarget;
+            var tpX = b._hookSide === 0 ? lpX : rpX;
+            var tpY = b._hookSide === 0 ? lpY : rpY;
+            hkT.x = tpX;
+            hkT.y = tpY;
+            // 冻结被抓球，防止其自身移动逻辑覆盖爪子位置
+            hkT.freezeTimer = Math.max(hkT.freezeTimer, 0.2);
+            // 被抓球碰到墙壁扣2血（碰墙瞬间触发，冷却0.3秒防连续）
+            b._hookWallCd = (b._hookWallCd || 0) - dt;
+            var hitWall = (hkT.x - hkT.r < 0 || hkT.x + hkT.r > W || hkT.y - hkT.r < 0 || hkT.y + hkT.r > H);
+            if (hitWall && b._hookWallCd <= 0) {
+              hkT.hp -= 2;
+              showDamageNum(hkT.x, hkT.y, 2, false, hkT.isPlayer);
+              spawnBurst(hkT.x, hkT.y, '#ef4444', 6);
+              b._hookWallCd = 0.3;
+            }
+            // 钳制位置防超出
+            if (hkT.x - hkT.r < 0) hkT.x = hkT.r;
+            if (hkT.x + hkT.r > W) hkT.x = W - hkT.r;
+            if (hkT.y - hkT.r < 0) hkT.y = hkT.r;
+            if (hkT.y + hkT.r > H) hkT.y = H - hkT.r;
+          }
+          b.hookActive = Math.max(0, b.hookActive - dt);
+          // 特效结束：释放目标，进入冷却
+          if (b.hookActive <= 0) {
+            b.hookTarget = null;
+            b.hookCooldown = 3;
+            b.hookSkillTimer = 3;
+          }
+        }
+      }
+      // 剑法球 (id=21)：飞剑围绕 + 箭雨发射
+      if (!abilitySuppressed && b.ballId === 21) {
+        var foe21 = b.isPlayer ? enemyBall : playerBall;
+        // 2枚飞剑每帧顺时针旋转
+        b.swords[0].ang += dt * 2;
+        b.swords[1].ang += dt * 2;
+        // 冷却递减
+        if (b.swordCooldown > 0) b.swordCooldown = Math.max(0, b.swordCooldown - dt);
+        // 冷却结束时发射倒计时
+        if (b.swordCooldown <= 0 && b.swordFiring <= 0) {
+          b.swordSkillTimer -= dt;
+          if (b.swordSkillTimer <= 0) {
+            b.swordFiring = 3;              // 开始3秒发射
+            b.swordArrows = [];
+            AudioEngine.playSwordRain();
+            // 生成100枚箭：10行×10列，沿随机角度直线发射
+            var swAng = Math.random() * Math.PI * 2;
+            var aspd = Math.min(W, H) * 0.8;
+            var rowGap = b.r * 0.8, colGap = b.r * 0.6;
+            var snx = Math.cos(swAng), sny = Math.sin(swAng);   // 发射方向
+            var spx = -sny, spy = snx;                           // 行排列方向（垂直发射方向）
+            for (var sri = 0; sri < 10; sri++) {
+              var rowOff = (sri - 4.5) * rowGap;
+              var ssx = b.x + spx * rowOff;
+              var ssy = b.y + spy * rowOff;
+              for (var sci = 0; sci < 10; sci++) {
+                var colOff = sci * colGap;
+                b.swordArrows.push({
+                  x: ssx + snx * colOff,
+                  y: ssy + sny * colOff,
+                  vx: snx * aspd,
+                  vy: sny * aspd,
+                  cd: 0
+                });
+              }
+            }
+          }
+        }
+        // 发射期间：球冻结，箭移动+反弹+伤害
+        if (b.swordFiring > 0) {
+          b.vx = 0; b.vy = 0;
+          b.freezeTimer = b.swordFiring;       // 让通用冻结逻辑生效
+          for (var sai = 0; sai < b.swordArrows.length; sai++) {
+            var arr = b.swordArrows[sai];
+            arr.x += arr.vx * dt * speedMult;
+            arr.y += arr.vy * dt * speedMult;
+            if (arr.cd > 0) arr.cd -= dt;
+            // 墙壁反弹
+            if (arr.x < 0) { arr.x = 0; arr.vx = Math.abs(arr.vx); }
+            if (arr.x > W) { arr.x = W; arr.vx = -Math.abs(arr.vx); }
+            if (arr.y < 0) { arr.y = 0; arr.vy = Math.abs(arr.vy); }
+            if (arr.y > H) { arr.y = H; arr.vy = -Math.abs(arr.vy); }
+            // 敌方碰到箭扣4血（每碰一次4血，同箭冷却0.2秒防连续）
+            if (foe21 && foe21.hp > 0 && arr.cd <= 0) {
+              if (Math.hypot(foe21.x - arr.x, foe21.y - arr.y) < foe21.r + 5) {
+                foe21.hp -= 0.5;
+                showDamageNum(foe21.x, foe21.y, 0.5, false, foe21.isPlayer);
+                spawnBurst(foe21.x, foe21.y, '#fde047', 4);
+                arr.cd = 0.2;
+              }
+            }
+          }
+          b.swordFiring = Math.max(0, b.swordFiring - dt);
+          // 发射结束：清空箭，进入冷却
+          if (b.swordFiring <= 0) {
+            b.swordArrows = [];
+            b.swordCooldown = 4;
+            b.swordSkillTimer = 4;
+          }
+        }
+      }
+      // 未知球 (id=22)：问号旋转、破碎动画、技能2分身、技能3盾环
+      if (b.ballId === 22) {
+        var foe22 = b.isPlayer ? enemyBall : playerBall;
+        // 环绕问号顺时针旋转（仅当不在盾环技能中时显示）
+        if (b.unkSkill !== 3) {
+          for (var um = 0; um < 3; um++) b.unkMarksAng[um] += dt * 1.6;
+        }
+        // 破碎动画粒子推进
+        for (var si = b.unkShards.length - 1; si >= 0; si--) {
+          b.unkShards[si].t += dt;
+          if (b.unkShards[si].t >= b.unkShards[si].dur) b.unkShards.splice(si, 1);
+        }
+        // 技能1：红框模式下速度维持15倍（速度归一化校准）
+        if (b.unkSkill === 1 && b.unkRedMode) {
+          var curSpd = Math.hypot(b.vx, b.vy);
+          var tgt = Math.min(W, H) * 0.15 * 15;
+          if (curSpd > 0 && Math.abs(curSpd - tgt) > tgt * 0.05) {
+            b.vx = b.vx / curSpd * tgt;
+            b.vy = b.vy / curSpd * tgt;
+          }
+        }
+        // 技能2：3个分身移动+反弹+与敌方碰撞扣基础伤害
+        if (b.unkSkill === 2 && b.unkClones.length) {
+          for (var ci = 0; ci < b.unkClones.length; ci++) {
+            var uc = b.unkClones[ci];
+            uc.x += uc.vx * dt * speedMult;
+            uc.y += uc.vy * dt * speedMult;
+            // 反弹
+            if (uc.x < uc.r) { uc.x = uc.r; uc.vx = Math.abs(uc.vx); }
+            if (uc.x > W - uc.r) { uc.x = W - uc.r; uc.vx = -Math.abs(uc.vx); }
+            if (uc.y < uc.r) { uc.y = uc.r; uc.vy = Math.abs(uc.vy); }
+            if (uc.y > H - uc.r) { uc.y = H - uc.r; uc.vy = -Math.abs(uc.vy); }
+            // 与敌方碰撞扣基础伤害1
+            if (foe22 && foe22.hp > 0 && uc.hp > 0) {
+              if (Math.hypot(foe22.x - uc.x, foe22.y - uc.y) < foe22.r + uc.r) {
+                if (!uc._unkHitCD) {
+                  foe22.hp -= b.attack;
+                  showDamageNum(foe22.x, foe22.y, b.attack, false, foe22.isPlayer);
+                  spawnBurst(foe22.x, foe22.y, '#ffffff', 6);
+                  uc._unkHitCD = 0.5;
+                  AudioEngine.playCollision(0.6);
+                }
+              }
+            }
+            if (uc._unkHitCD > 0) uc._unkHitCD = Math.max(0, uc._unkHitCD - dt);
+          }
+          b.unkSkillTimer -= dt;
+          if (b.unkSkillTimer <= 0) endUnknownSkill(b);
+        }
+        // 技能3：盾环旋转 + 与其他球碰撞扣1血并消耗1层
+        if (b.unkSkill === 3 && b.unkShields > 0) {
+          b.unkShieldsAng += dt * 2.0;
+          if (foe22 && foe22.hp > 0) {
+            var ringR = b.r * 1.8;
+            var d = Math.hypot(foe22.x - b.x, foe22.y - b.y);
+            if (d < ringR + foe22.r && d > b.r * 0.5) {
+              if (!b._unkShieldHitCD || b._unkShieldHitCD <= 0) {
+                foe22.hp -= 1;
+                showDamageNum(foe22.x, foe22.y, 1, false, foe22.isPlayer);
+                spawnBurst(foe22.x, foe22.y, '#67e8f9', 8);
+                b.unkShields -= 1;
+                b._unkShieldHitCD = 0.4;
+                AudioEngine.playCollision(0.5);
+                if (b.unkShields <= 0) endUnknownSkill(b);
+              }
+            }
+          }
+          if (b._unkShieldHitCD > 0) b._unkShieldHitCD -= dt;
+        }
+        // 三个问号全部用完后：5秒后重置问号
+        if (b.unkMarks <= 0 && b.unkSkill === 0) {
+          if (!b._unkResetTimer) b._unkResetTimer = 5;
+          b._unkResetTimer -= dt;
+          if (b._unkResetTimer <= 0) {
+            b.unkMarks = 3;
+            b.unkMarksBroken = [false, false, false];
+            b.unkMarksAng = [0, Math.PI*2/3, Math.PI*4/3];
+            b._unkResetTimer = 0;
+            spawnBurst(b.x, b.y, '#ffffff', 12);
+          }
+        }
+      }
+    }
+
+    // 球与球碰撞
+    if (playerBall && enemyBall) {
+      var dx = enemyBall.x - playerBall.x;
+      var dy = enemyBall.y - playerBall.y;
+      var dist = Math.hypot(dx, dy);
+      var minDist = playerBall.r + enemyBall.r;
+
+      if (dist < minDist) {
+        var overlap = minDist - dist;
+        var nx = dx / (dist || 1);
+        var ny = dy / (dist || 1);
+        // 防止两球完全重叠时法线为0
+        if (dist < 0.001) { nx = 1; ny = 0; }
+        // 位置分离
+        playerBall.x -= nx * overlap * 0.5;
+        playerBall.y -= ny * overlap * 0.5;
+        enemyBall.x  += nx * overlap * 0.5;
+        enemyBall.y  += ny * overlap * 0.5;
+
+        // 保存碰撞前的速度大小（恒定速度）
+        var pSpd = Math.hypot(playerBall.vx, playerBall.vy);
+        var eSpd = Math.hypot(enemyBall.vx, enemyBall.vy);
+        if (pSpd < 0.001) pSpd = Math.min(W, H) * 0.03;
+        if (eSpd < 0.001) eSpd = Math.min(W, H) * 0.03;
+
+        // 等质量弹性碰撞：交换法向速度分量
+        var pvn = playerBall.vx * nx + playerBall.vy * ny;
+        var evn = enemyBall.vx * nx + enemyBall.vy * ny;
+        playerBall.vx += (evn - pvn) * nx;
+        playerBall.vy += (evn - pvn) * ny;
+        enemyBall.vx  += (pvn - evn) * nx;
+        enemyBall.vy  += (pvn - evn) * ny;
+
+        // 恢复各自原始速度大小（恒定速度，不加速不减速）
+        var np = Math.hypot(playerBall.vx, playerBall.vy);
+        var ne = Math.hypot(enemyBall.vx, enemyBall.vy);
+        if (np > 0.001) { playerBall.vx = (playerBall.vx / np) * pSpd; playerBall.vy = (playerBall.vy / np) * pSpd; }
+        if (ne > 0.001) { enemyBall.vx = (enemyBall.vx / ne) * eSpd; enemyBall.vy = (enemyBall.vy / ne) * eSpd; }
+
+        // 确保两球正在分离（防止粘连）
+        var newDvn = (enemyBall.vx - playerBall.vx) * nx + (enemyBall.vy - playerBall.vy) * ny;
+        if (newDvn <= 0) {
+          // 法向未分离，反转双方法向分量
+          var pvn2 = playerBall.vx * nx + playerBall.vy * ny;
+          var evn2 = enemyBall.vx * nx + enemyBall.vy * ny;
+          playerBall.vx -= 2 * pvn2 * nx;
+          playerBall.vy -= 2 * pvn2 * ny;
+          enemyBall.vx  -= 2 * evn2 * nx;
+          enemyBall.vy  -= 2 * evn2 * ny;
+          np = Math.hypot(playerBall.vx, playerBall.vy);
+          ne = Math.hypot(enemyBall.vx, enemyBall.vy);
+          if (np > 0.001) { playerBall.vx = (playerBall.vx / np) * pSpd; playerBall.vy = (playerBall.vy / np) * pSpd; }
+          if (ne > 0.001) { enemyBall.vx = (enemyBall.vx / ne) * eSpd; enemyBall.vy = (enemyBall.vy / ne) * eSpd; }
+        }
+
+        // 仅首次碰撞触发特效
+        if (!wasColliding) {
+          var relSpeed = Math.abs(pvn - evn);
+          dealDamage(playerBall, enemyBall, relSpeed);
+          dealDamage(enemyBall, playerBall, relSpeed);
+          ensureAudio();
+          AudioEngine.playCollision(Math.min(1, relSpeed * 0.05 + 0.3));
+          shakeScreen();
+          // 分身球 (id=8)：被碰后分裂，血量平分
+          if (playerBall.ballId === 8 && playerBall.hp > 4) {
+            splitClone(playerBall);
+          }
+          if (enemyBall.ballId === 8 && enemyBall.hp > 4) {
+            splitClone(enemyBall);
+          }
+          // 隐形球 (id=12)：造成伤害后自身半径翻倍增大，直到塞满屏幕或血量归零
+          if (playerBall.ballId === 12 && playerBall.hp > 0) {
+            var cap12p = Math.min(W, H) * 0.45;
+            if (playerBall.invisBaseR * Math.pow(1.5, playerBall.invisGrown) < cap12p) {
+              playerBall.invisGrown++;
+            }
+          }
+          if (enemyBall.ballId === 12 && enemyBall.hp > 0) {
+            var cap12e = Math.min(W, H) * 0.45;
+            if (enemyBall.invisBaseR * Math.pow(1.5, enemyBall.invisGrown) < cap12e) {
+              enemyBall.invisGrown++;
+            }
+          }
+          // 变换球 (id=13)：黄态给对方+1血并冻结3秒；绿态自身速度变5倍
+          if (playerBall.ballId === 13 && playerBall.morphState === 1 && enemyBall.hp > 0) {
+            enemyBall.hp += 1;
+            enemyBall.freezeTimer = 3;
+            showFloatText(enemyBall.x, enemyBall.y + enemyBall.r + 15, '+1', '#4ade80', false);
+            spawnBurst(enemyBall.x, enemyBall.y, '#4ade80', 8);
+          }
+          if (enemyBall.ballId === 13 && enemyBall.morphState === 1 && playerBall.hp > 0) {
+            playerBall.hp += 1;
+            playerBall.freezeTimer = 3;
+            showFloatText(playerBall.x, playerBall.y + playerBall.r + 15, '+1', '#4ade80', false);
+            spawnBurst(playerBall.x, playerBall.y, '#4ade80', 8);
+          }
+          if (playerBall.ballId === 13 && playerBall.morphState === 2) {
+            playerBall.vx *= 5; playerBall.vy *= 5;
+            spawnBurst(playerBall.x, playerBall.y, '#22c55e', 10);
+          }
+          if (enemyBall.ballId === 13 && enemyBall.morphState === 2) {
+            enemyBall.vx *= 5; enemyBall.vy *= 5;
+            spawnBurst(enemyBall.x, enemyBall.y, '#22c55e', 10);
+          }
+          // 吸血球 (id=14)：首次碰撞触发吸血状态机（仅idle态）
+          if (playerBall.ballId === 14 && playerBall.drainState === 'idle' && enemyBall.hp > 0) {
+            playerBall.drainState = 'draining';
+            playerBall.drainTimer = 3;
+            playerBall.drainTickTimer = 1;
+            playerBall.drainTarget = enemyBall;
+            playerBall.freezeTimer = 3;
+            enemyBall.freezeTimer = 3;
+          }
+          if (enemyBall.ballId === 14 && enemyBall.drainState === 'idle' && playerBall.hp > 0) {
+            enemyBall.drainState = 'draining';
+            enemyBall.drainTimer = 3;
+            enemyBall.drainTickTimer = 1;
+            enemyBall.drainTarget = playerBall;
+            enemyBall.freezeTimer = 3;
+            playerBall.freezeTimer = 3;
+          }
+          // 破万法球 (id=16)：首次碰撞消除对方能力5秒+5秒每秒5血DoT
+          if (playerBall.ballId === 16 && enemyBall.hp > 0) {
+            enemyBall.suppressOthers = 5;
+            enemyBall.burning = 5;
+            enemyBall.dotTimer = 5;
+            enemyBall.dotDmg = 5;
+            spawnBurst(enemyBall.x, enemyBall.y, '#e5e7eb', 10);
+          }
+          if (enemyBall.ballId === 16 && playerBall.hp > 0) {
+            playerBall.suppressOthers = 5;
+            playerBall.burning = 5;
+            playerBall.dotTimer = 5;
+            playerBall.dotDmg = 5;
+            spawnBurst(playerBall.x, playerBall.y, '#e5e7eb', 10);
+          }
+          // 未知球 (id=22)：首次碰撞触发能力（消耗1个问号，破碎成感叹号，随机裂变技能）
+          if (playerBall.ballId === 22 && playerBall.hp > 0) {
+            triggerUnknownAbility(playerBall);
+          }
+          if (enemyBall.ballId === 22 && enemyBall.hp > 0) {
+            triggerUnknownAbility(enemyBall);
+          }
+        }
+        wasColliding = true;
+      } else {
+        wasColliding = false;
+      }
+    }
+
+    // 分身球克隆更新：移动、墙壁反弹、与对方球碰撞、分裂
+    for (var ci2 = clones.length - 1; ci2 >= 0; ci2--) {
+      var cl = clones[ci2];
+      // 移动
+      if (cl.freezeTimer > 0) {
+        cl.freezeTimer -= dt;
+      } else {
+        cl.x += cl.vx * dt * speedMult;
+        cl.y += cl.vy * dt * speedMult;
+      }
+      // 墙壁反弹
+      if (cl.x - cl.r < 0)  { cl.x = cl.r;     cl.vx = Math.abs(cl.vx); }
+      if (cl.x + cl.r > W)  { cl.x = W - cl.r; cl.vx = -Math.abs(cl.vx); }
+      if (cl.y - cl.r < 0)  { cl.y = cl.r;     cl.vy = Math.abs(cl.vy); }
+      if (cl.y + cl.r > H)  { cl.y = H - cl.r; cl.vy = -Math.abs(cl.vy); }
+      // 拖尾
+      cl.trail.push({ x: cl.x, y: cl.y });
+      if (cl.trail.length > 8) cl.trail.shift();
+      if (cl.flash > 0) cl.flash = Math.max(0, cl.flash - dt * 2);
+      // DoT
+      if (cl.dotTimer > 0) {
+        cl.dotTickTimer += dt;
+        if (cl.dotTickTimer >= 1) { cl.dotTickTimer -= 1; cl.hp -= cl.dotDmg; }
+        cl.dotTimer -= dt;
+      }
+      // 与对方球碰撞：造成伤害+被碰后分裂
+      var opp = cl.isPlayer ? enemyBall : playerBall;
+      if (opp && opp.hp > 0) {
+        var cdx = opp.x - cl.x, cdy = opp.y - cl.y;
+        var cd = Math.hypot(cdx, cdy);
+        if (cd < cl.r + opp.r) {
+          // 克隆对对方造成伤害
+          dealDamage(cl, opp, 5);
+          // 对方对克隆造成伤害
+          dealDamage(opp, cl, 5);
+          // 弹开
+          var cnx = cdx / (cd || 1), cny = cdy / (cd || 1);
+          cl.vx -= cnx * 2; cl.vy -= cny * 2;
+          // 克隆被碰后分裂
+          if (cl.hp > 4) splitClone(cl);
+          AudioEngine.playCollision(0.5);
+        }
+      }
+      // 死亡移除
+      if (cl.hp <= 0) {
+        spawnBurst(cl.x, cl.y, cl.color, 10);
+        clones.splice(ci2, 1);
+      }
+    }
+
+    // 粒子更新
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= 0.95; p.vy *= 0.95;
+      p.life -= p.decay;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // 分身球：本体死亡时，让同阵营分身晋升为新本体（保持总血量不丢）
+    if (playerBall.hp <= 0 && playerBall.ballId === 8) {
+      var promotedP = promoteClone(true);
+      if (promotedP) playerBall = promotedP;
+    }
+    if (enemyBall.hp <= 0 && enemyBall.ballId === 8) {
+      var promotedE = promoteClone(false);
+      if (promotedE) enemyBall = promotedE;
+    }
+
+    // 胜负判定：基于阵营总血量（本体+所有分身），总血量归零才算失败
+    var pHp = totalHpOf(true);
+    var eHp = totalHpOf(false);
+    if (pHp <= 0 || eHp <= 0) {
+      gameOver = true;
+      var winner = pHp <= 0 ? enemyBall : playerBall;
+      var winSide = winner.isPlayer ? '我方' : '敌方';
+      statusText.textContent = winner.name + ' 获得胜利';
+      var subEl = statusEl.querySelector('.sub');
+      if (subEl) subEl.textContent = winSide + '获胜';
+      statusEl.classList.add('show');
+      if (pauseText) pauseText.textContent = '已结束';
+      // 胜负音效
+      if (winner.isPlayer) AudioEngine.playWin();
+      else AudioEngine.playLose();
+    }
+
+    updateHUD();
+  }
+
+  function drawBall(b) {
+    // 烈焰灼烧：球体周围红色火焰
+    if (b.burning > 0) {
+      var flick = 0.7 + Math.sin(elapsed * 20 + b.x) * 0.3;
+      ctx.save();
+      // 外层火焰光晕
+      var flameGrad = ctx.createRadialGradient(b.x, b.y, b.r * 0.8, b.x, b.y, b.r * 1.8);
+      flameGrad.addColorStop(0, 'rgba(239, 68, 68, ' + (0.5 * flick) + ')');
+      flameGrad.addColorStop(0.5, 'rgba(249, 115, 22, ' + (0.3 * flick) + ')');
+      flameGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = flameGrad;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      // 火焰粒子
+      for (var fi = 0; fi < 5; fi++) {
+        var fang = (elapsed * 3 + fi * 1.25) % (Math.PI * 2);
+        var fr = b.r * (1.1 + Math.sin(elapsed * 8 + fi) * 0.15);
+        var fx = b.x + Math.cos(fang) * fr;
+        var fy = b.y - Math.abs(Math.sin(fang)) * b.r * 0.6 - b.r * 0.3;
+        ctx.fillStyle = 'rgba(249, 115, 22, ' + (0.6 * flick) + ')';
+        ctx.beginPath();
+        ctx.arc(fx, fy, b.r * 0.18 * flick, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // 雷霆球(id=2)：始终环绕1~3道黄色闪电；充能时4道更亮
+    if (b.ballId === 2 || b.charged > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = (b.charged > 0 ? 2 : 1.4) * devicePixelRatio;
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = (b.charged > 0 ? 12 : 6) * devicePixelRatio;
+      ctx.globalAlpha = 0.7 + Math.sin(elapsed * 15) * 0.3;
+      // 闪电道数：充能4道，平时1~3道（随时间变化）
+      var numBolts = b.charged > 0 ? 4 : (1 + Math.floor(elapsed * 3) % 3);
+      for (var ci = 0; ci < numBolts; ci++) {
+        var cang = (elapsed * 4 + ci * (Math.PI * 2 / numBolts) + Math.sin(elapsed * 7 + ci) * 0.5) % (Math.PI * 2);
+        var cStart = { x: b.x + Math.cos(cang) * b.r, y: b.y + Math.sin(cang) * b.r };
+        var cEnd = { x: b.x + Math.cos(cang) * b.r * 1.8, y: b.y + Math.sin(cang) * b.r * 1.8 };
+        ctx.beginPath();
+        ctx.moveTo(cStart.x, cStart.y);
+        var segs = 4;
+        for (var cs = 1; cs <= segs; cs++) {
+          var cp = cs / segs;
+          var mx = cStart.x + (cEnd.x - cStart.x) * cp + (Math.random() - 0.5) * b.r * 0.3;
+          var my = cStart.y + (cEnd.y - cStart.y) * cp + (Math.random() - 0.5) * b.r * 0.3;
+          ctx.lineTo(mx, my);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 毒雾球 (id=3)：绘制环绕紫色光球
+    if (b.ballId === 3 && b.poisonOrbs.length > 0) {
+      ctx.save();
+      for (var poi = 0; poi < b.poisonOrbs.length; poi++) {
+        var porb = b.poisonOrbs[poi];
+        var pox = b.x + Math.cos(porb.ang) * porb.dist;
+        var poy = b.y + Math.sin(porb.ang) * porb.dist;
+        var poR = b.r * 0.25;
+        // 光晕
+        var poGrad = ctx.createRadialGradient(pox, poy, 0, pox, poy, poR * 2);
+        poGrad.addColorStop(0, 'rgba(168, 85, 247, 0.7)');
+        poGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = poGrad;
+        ctx.beginPath();
+        ctx.arc(pox, poy, poR * 2, 0, Math.PI * 2);
+        ctx.fill();
+        // 光球核心
+        ctx.fillStyle = '#c084fc';
+        ctx.shadowColor = '#a855f7';
+        ctx.shadowBlur = 6 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.arc(pox, poy, poR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+    // 虚空球 (id=9)：无敌护盾
+    if (b.ballId === 9 && b.invincible > 0) {
+      ctx.save();
+      var shAlpha = 0.4 + Math.sin(elapsed * 8) * 0.2;
+      ctx.globalAlpha = shAlpha;
+      ctx.strokeStyle = '#ec4899';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.shadowColor = '#ec4899';
+      ctx.shadowBlur = 12 * devicePixelRatio;
+      // 护盾环
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+      // 六边形护盾
+      ctx.globalAlpha = shAlpha * 0.6;
+      ctx.beginPath();
+      for (var si3 = 0; si3 < 6; si3++) {
+        var sang2 = si3 * Math.PI / 3 + elapsed;
+        var sx = b.x + Math.cos(sang2) * b.r * 1.5;
+        var sy = b.y + Math.sin(sang2) * b.r * 1.5;
+        if (si3 === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+    // 追踪球 (id=10)：绘制白色轨迹线 + 黄色发光点
+    if (b.ballId === 10) {
+      // 白色轨迹线（shooting 期间显示，从追踪球连到光点）
+      if (b.trackState === 'shooting' && b.trackPath.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 1.5 * devicePixelRatio;
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 6 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);  // 从追踪球当前位置起始，确保始终相连
+        for (var tpi = 0; tpi < b.trackPath.length; tpi++) {
+          ctx.lineTo(b.trackPath[tpi].x, b.trackPath[tpi].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 牵引期间：金黄色发光线，只显示未走过的部分（追踪球→被勾球当前位置）
+      if (b.trackState === 'pulling' && b.trackPath.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8 * devicePixelRatio;
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 8 * devicePixelRatio;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);  // 从追踪球起始
+        var endIdx = Math.min(b.trackPullIdx, b.trackPath.length - 1);
+        for (var tpi2 = 0; tpi2 <= endIdx; tpi2++) {
+          ctx.lineTo(b.trackPath[tpi2].x, b.trackPath[tpi2].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 金黄色呼吸灯发光点
+      if (b.trackDot) {
+        var td = b.trackDot;
+        var breathe = 0.5 + Math.sin(elapsed * 4) * 0.5;  // 呼吸节奏0~1
+        ctx.save();
+        ctx.fillStyle = '#fbbf24';
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = (6 + breathe * 14) * devicePixelRatio;  // 呼吸灯辉光
+        ctx.globalAlpha = 0.6 + breathe * 0.4;
+        ctx.beginPath();
+        ctx.arc(td.x, td.y, b.r * 0.2, 0, Math.PI * 2);  // 更小的发光点
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    // 九宫球 (id=11)：绘制九宫格 + 数字
+    if (b.ballId === 11 && b.gridCells) {
+      ctx.save();
+      ctx.strokeStyle = '#84cc16';
+      ctx.lineWidth = 1.5 * devicePixelRatio;
+      ctx.shadowColor = '#84cc16';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.globalAlpha = 0.5 + Math.sin(elapsed * 6) * 0.2;
+      for (var gci = 0; gci < b.gridCells.length; gci++) {
+        var gc2 = b.gridCells[gci];
+        ctx.strokeRect(gc2.x, gc2.y, gc2.w, gc2.h);
+      }
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold ' + (14 * devicePixelRatio) + 'px ' + (window.getComputedStyle(document.body).fontFamily || 'sans-serif');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (var gci2 = 0; gci2 < b.gridCells.length; gci2++) {
+        var gc3 = b.gridCells[gci2];
+        ctx.fillText(String(gc3.num), gc3.x + gc3.w / 2, gc3.y + gc3.h / 2);
+      }
+      ctx.restore();
+    }
+    // 吸血球 (id=14)：draining状态时画红色连线连接吸血球和被吸血球
+    if (b.ballId === 14 && b.drainState === 'draining' && b.drainTarget) {
+      ctx.save();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.shadowColor = '#dc2626';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.globalAlpha = 0.7 + Math.sin(elapsed * 10) * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.drainTarget.x, b.drainTarget.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 护盾球 (id=15)：外层绿色呼吸灯双层圆环 + 丢出的扩散圆环
+    if (b.ballId === 15) {
+      ctx.save();
+      var breathe15 = 0.5 + Math.sin(elapsed * 4) * 0.5;
+      ctx.strokeStyle = '#22c55e';
+      ctx.shadowColor = '#22c55e';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.lineWidth = 2 * devicePixelRatio;
+      // 小圆环 r*1.3
+      ctx.globalAlpha = 0.4 + breathe15 * 0.4;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.3, 0, Math.PI * 2);
+      ctx.stroke();
+      // 大圆环 r*1.6
+      ctx.globalAlpha = 0.3 + breathe15 * 0.3;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.6, 0, Math.PI * 2);
+      ctx.stroke();
+      // 丢出的扩散圆环
+      if (b.shieldRingExpand > 0) {
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 3 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.shieldRingExpand, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 破万法球 (id=16)：表面两个白色圆环
+    if (b.ballId === 16) {
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 6 * devicePixelRatio;
+      ctx.lineWidth = 1.5 * devicePixelRatio;
+      ctx.globalAlpha = 0.6 + Math.sin(elapsed * 3) * 0.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.4 + Math.sin(elapsed * 3 + 1) * 0.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 化形球 (id=17)：影子 + 三角连线
+    if (b.ballId === 17) {
+      ctx.save();
+      // 影子：半透明红色圆
+      for (var si17 = 0; si17 < b.morphShadows.length; si17++) {
+        var sh = b.morphShadows[si17];
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.3)';
+        ctx.beginPath();
+        ctx.arc(sh.x, sh.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 三角连线：连接本球和2个影子
+      if (b.morphTriangleTimer > 0 && b.morphShadows.length >= 2) {
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 5 * devicePixelRatio;
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = 14 * devicePixelRatio;
+        ctx.globalAlpha = 0.6 + Math.sin(elapsed * 8) * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.morphShadows[0].x, b.morphShadows[0].y);
+        ctx.lineTo(b.morphShadows[1].x, b.morphShadows[1].y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 奥特曼球 (id=18)：胸前十字架（蓄力/发射时显现）+ 红色跟踪激光 + "奥特激光"文字
+    if (b.ballId === 18 && b.ultraCharge > 0) {
+      var foe18d = b.isPlayer ? enemyBall : playerBall;
+      // ===== 1. 胸前十字架（白色发光，渐显）=====
+      ctx.save();
+      var crossSize = b.r * 0.55;
+      var crossThick = b.r * 0.18;
+      ctx.globalAlpha = b.ultraCharge;
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = (8 + (b.ultraFiring > 0 ? 8 : 0)) * devicePixelRatio;
+      // 竖向条
+      ctx.fillRect(b.x - crossThick / 2, b.y - crossSize, crossThick, crossSize * 2);
+      // 横向条
+      ctx.fillRect(b.x - crossSize * 0.7, b.y - crossThick / 2, crossSize * 1.4, crossThick);
+      // 十字架中心高亮点
+      ctx.fillStyle = '#fef9c3';
+      ctx.shadowBlur = 14 * devicePixelRatio;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, crossThick * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // ===== 2. 发射期间：从十字架发出红色跟踪激光（宽度2倍）=====
+      if (b.ultraFiring > 0 && foe18d && foe18d.hp > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 6 * devicePixelRatio;   // 宽度2倍（原3→6）
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 18 * devicePixelRatio;
+        ctx.globalAlpha = 0.85 + Math.sin(elapsed * 20) * 0.15;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);            // 从十字架中心发出
+        ctx.lineTo(foe18d.x, foe18d.y);  // 到敌方球当前位置（跟随移动）
+        ctx.stroke();
+        // 激光内层亮线（白色高光）
+        ctx.strokeStyle = '#fee2e2';
+        ctx.lineWidth = 2 * devicePixelRatio;
+        ctx.shadowBlur = 6 * devicePixelRatio;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(foe18d.x, foe18d.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 12符咒球 (id=19)：12生肖字围绕 + 激活字放大 + 效果特效
+    if (b.ballId === 19) {
+      // 12生肖字围绕球（白色，旋转）
+      if (b.zodiacChars.length > 0) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 6 * devicePixelRatio;
+        ctx.font = 'bold ' + Math.round(b.r * 0.45) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (var zci = 0; zci < b.zodiacChars.length; zci++) {
+          var zc = b.zodiacChars[zci];
+          var zx = b.x + Math.cos(zc.ang) * b.r * 1.8;
+          var zy = b.y + Math.sin(zc.ang) * b.r * 1.8;
+          ctx.fillText(zc.char, zx, zy);
+        }
+        ctx.restore();
+      }
+      // 激活字放大3倍显示（0.5秒过渡）
+      if (b.zodiacActive) {
+        ctx.save();
+        ctx.fillStyle = '#fbbf24';
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 12 * devicePixelRatio;
+        ctx.font = 'bold ' + Math.round(b.r * 1.35) + 'px sans-serif';  // 约3倍原字号
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.zodiacActive.char, b.x, b.y - b.r * 2.2);
+        ctx.restore();
+      }
+      var foe19d = b.isPlayer ? enemyBall : playerBall;
+      // 龙(4)/猪(11)效果：红色激光追踪敌方
+      if (b.zodiacEffectTimer > 0 && (b.zodiacEffectType === 4 || b.zodiacEffectType === 11)) {
+        if (foe19d && foe19d.hp > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = (b.zodiacEffectType === 11 ? 4 : 8) * devicePixelRatio;
+          ctx.shadowColor = '#ef4444';
+          ctx.shadowBlur = 12 * devicePixelRatio;
+          ctx.globalAlpha = 0.8 + Math.sin(elapsed * 18) * 0.2;
+          // 猪：2道激光（偏移）
+          var beams = b.zodiacEffectType === 11 ? 2 : 1;
+          for (var bi18 = 0; bi18 < beams; bi18++) {
+            var offs = beams > 1 ? (bi18 === 0 ? -8 : 8) * devicePixelRatio : 0;
+            ctx.beginPath();
+            ctx.moveTo(b.x, b.y);
+            ctx.lineTo(foe19d.x + offs, foe19d.y + offs);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      // 鼠(0)效果：小人物（金色小圆点）
+      if (b.zodiacMini) {
+        ctx.save();
+        ctx.fillStyle = '#fbbf24';
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 8 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.arc(b.zodiacMini.x, b.zodiacMini.y, b.r * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // 虎(2)/羊(7)分身
+      if (b.zodiacClone && (b.zodiacEffectType === 2 || b.zodiacEffectType === 7)) {
+        ctx.save();
+        ctx.globalAlpha = b.zodiacEffectType === 2 ? 0.6 : 0.4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5 * devicePixelRatio;
+        if (b.zodiacEffectType === 2) {
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.arc(b.zodiacClone.x, b.zodiacClone.y, b.r * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(b.zodiacClone.x, b.zodiacClone.y, b.r * (b.zodiacEffectType === 7 ? 0.4 : 0.8), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 钩子球 (id=20)：左右两侧爪子（亮条+末端爪），激活时旋转
+    if (b.ballId === 20) {
+      var hookR = b.r * 3.5;
+      ctx.save();
+      ctx.strokeStyle = '#e5e7eb';
+      ctx.lineWidth = 3 * devicePixelRatio;
+      ctx.shadowColor = '#a3a3a3';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      // 左右两侧爪子（hookAngle 与 hookAngle+PI）
+      for (var hsi = 0; hsi < 2; hsi++) {
+        var ha = b.hookAngle + hsi * Math.PI;
+        var tipX = b.x + Math.cos(ha) * hookR;
+        var tipY = b.y + Math.sin(ha) * hookR;
+        // 亮条（臂）
+        ctx.globalAlpha = 0.8 + Math.sin(elapsed * 10 + hsi) * 0.2;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        // 末端爪子（小三角形）
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = '#d1d5db';
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX + Math.cos(ha + 2.4) * 8 * devicePixelRatio, tipY + Math.sin(ha + 2.4) * 8 * devicePixelRatio);
+        ctx.lineTo(tipX + Math.cos(ha - 2.4) * 8 * devicePixelRatio, tipY + Math.sin(ha - 2.4) * 8 * devicePixelRatio);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // 剑法球 (id=21)：2枚飞剑围绕球旋转 + 箭雨（细线）
+    if (b.ballId === 21) {
+      ctx.save();
+      // 2枚飞剑围绕球旋转（剑形线条）
+      var swR = b.r * 1.8;
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3 * devicePixelRatio;
+      ctx.shadowColor = '#94a3b8';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.globalAlpha = 0.9;
+      for (var swi = 0; swi < b.swords.length; swi++) {
+        var swA = b.swords[swi].ang;
+        var swSx = b.x + Math.cos(swA) * swR;
+        var swSy = b.y + Math.sin(swA) * swR;
+        var tang = swA + Math.PI / 2;        // 切线方向
+        var swLen = b.r * 1.2;
+        var tipX = swSx + Math.cos(tang) * swLen;
+        var tipY = swSy + Math.sin(tang) * swLen;
+        var baseX = swSx - Math.cos(tang) * swLen;
+        var baseY = swSy - Math.sin(tang) * swLen;
+        // 箭杆
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        // 箭头三角形
+        var ahSize = b.r * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - Math.cos(tang - 0.5) * ahSize, tipY - Math.sin(tang - 0.5) * ahSize);
+        ctx.lineTo(tipX - Math.cos(tang + 0.5) * ahSize, tipY - Math.sin(tang + 0.5) * ahSize);
+        ctx.closePath();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fill();
+      }
+      // 箭雨（细线，黄色）
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.5 * devicePixelRatio;
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 4 * devicePixelRatio;
+      ctx.globalAlpha = 0.9;
+      for (var ari = 0; ari < b.swordArrows.length; ari++) {
+        var arw = b.swordArrows[ari];
+        var aang = Math.atan2(arw.vy, arw.vx);
+        var alen = 6 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.moveTo(arw.x, arw.y);
+        ctx.lineTo(arw.x - Math.cos(aang) * alen, arw.y - Math.sin(aang) * alen);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 未知球 (id=22)：环绕问号/感叹号破碎、技能2分身、技能3盾环
+    if (b.ballId === 22) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      // 技能3：盾环（仅在盾环技能激活时绘制）
+      if (b.unkSkill === 3 && b.unkShields > 0) {
+        var ringRR = b.r * 1.8;
+        var ringGap = b.r * 0.18;
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 2.2 * devicePixelRatio;
+        ctx.shadowColor = '#67e8f9';
+        ctx.shadowBlur = 10 * devicePixelRatio;
+        for (var ri = 0; ri < b.unkShields; ri++) {
+          var rOff = ri * ringGap;
+          ctx.globalAlpha = 0.7 + Math.sin(elapsed * 4 + ri) * 0.2;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, ringRR + rOff, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      } else {
+        // 绘制3个环绕问号或感叹号（盾环激活时隐藏）
+        var markR = b.r * 1.5;
+        for (var mi = 0; mi < 3; mi++) {
+          var ma = b.unkMarksAng[mi];
+          var mx = b.x + Math.cos(ma) * markR;
+          var my = b.y + Math.sin(ma) * markR;
+          // 破碎动画：放大3倍破碎
+          var shatterScale = 1;
+          var shatterAlpha = 1;
+          for (var si3 = 0; si3 < b.unkShards.length; si3++) {
+            var sh = b.unkShards[si3];
+            if (Math.abs(sh.ang - ma) < 0.01) {
+              var prog = sh.t / sh.dur;
+              shatterScale = 1 + prog * 2;        // 放大3倍
+              shatterAlpha = 1 - prog;             // 渐隐
+              break;
+            }
+          }
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.scale(shatterScale, shatterScale);
+          ctx.globalAlpha = shatterAlpha;
+          var isBroken = b.unkMarksBroken[mi];
+          if (isBroken) {
+            // 感叹号（白色）
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 8 * devicePixelRatio;
+            ctx.font = 'bold ' + Math.round(b.r * 0.55) + 'px sans-serif';
+            ctx.fillText('!', 0, 0);
+          } else {
+            // 问号（白色）
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 8 * devicePixelRatio;
+            ctx.font = 'bold ' + Math.round(b.r * 0.55) + 'px sans-serif';
+            ctx.fillText('?', 0, 0);
+          }
+          ctx.restore();
+        }
+      }
+      // 技能2：分身绘制（与本体相同外观，弱化透明度）
+      if (b.unkSkill === 2 && b.unkClones.length) {
+        for (var cli = 0; cli < b.unkClones.length; cli++) {
+          var cl = b.unkClones[cli];
+          if (cl.hp <= 0) continue;
+          ctx.save();
+          ctx.globalAlpha = 0.85;
+          var cg = ctx.createRadialGradient(cl.x - cl.r * 0.35, cl.y - cl.r * 0.35, cl.r * 0.05, cl.x, cl.y, cl.r);
+          cg.addColorStop(0, '#ffffff');
+          cg.addColorStop(0.25, cl.color);
+          cg.addColorStop(0.8, cl.color);
+          cg.addColorStop(1, 'rgba(0,0,0,0.4)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(cl.x, cl.y, cl.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5 * devicePixelRatio;
+          ctx.stroke();
+          // 分身问号
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = '#ffffff';
+          ctx.shadowBlur = 6 * devicePixelRatio;
+          ctx.font = 'bold ' + Math.round(cl.r * 0.6) + 'px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('?', cl.x, cl.y);
+          // 分身血量
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold ' + Math.round(cl.r * 0.4) + 'px sans-serif';
+          ctx.fillText(Math.max(0, Math.ceil(cl.hp)), cl.x, cl.y + cl.r * 0.6);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+    // 被套环球：表面绿色圆环 + "替罪11秒"倒计时
+    var shieldOnMe = null;
+    if (playerBall && playerBall.ballId === 15 && playerBall.shieldTarget === b && playerBall.shieldActive > 0) shieldOnMe = playerBall;
+    else if (enemyBall && enemyBall.ballId === 15 && enemyBall.shieldTarget === b && enemyBall.shieldActive > 0) shieldOnMe = enemyBall;
+    if (shieldOnMe) {
+      ctx.save();
+      ctx.strokeStyle = '#22c55e';
+      ctx.shadowColor = '#22c55e';
+      ctx.shadowBlur = 10 * devicePixelRatio;
+      ctx.lineWidth = 2.5 * devicePixelRatio;
+      ctx.globalAlpha = 0.6 + Math.sin(elapsed * 6) * 0.3;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#22c55e';
+      ctx.font = (9 * devicePixelRatio) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('替罪 ' + Math.ceil(shieldOnMe.shieldActive) + '秒', b.x, b.y + b.r + 26 * devicePixelRatio);
+      ctx.restore();
+    }
+    // 球体绘制：隐形球/蛇效果只画白色细线圆环，猴效果画长方形，其余球纯色渐变填充
+    if (b.ballId === 12 || (b.ballId === 19 && b.zodiacEffectType === 5)) {
+      // 隐形球 or 蛇效果：不填充球体，只画白色细线圆环
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5 * devicePixelRatio;
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 6 * devicePixelRatio;
+      ctx.globalAlpha = 0.6 + Math.sin(elapsed * 3) * 0.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+      // 圆环内显示白色细字血量数字
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold ' + Math.max(10, b.r * 0.5) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(Math.max(0, Math.ceil(b.hp)), b.x, b.y);
+      ctx.restore();
+    } else if (b.ballId === 19 && b.zodiacEffectType === 8) {
+      // 猴效果：长方形球体
+      ctx.save();
+      var gradM = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.05, b.x, b.y, b.r);
+      gradM.addColorStop(0, '#ffffff');
+      gradM.addColorStop(0.25, b.color);
+      gradM.addColorStop(0.8, b.color);
+      gradM.addColorStop(1, 'rgba(0,0,0,0.4)');
+      ctx.fillStyle = gradM;
+      ctx.fillRect(b.x - b.r, b.y - b.r * 0.6, b.r * 2, b.r * 1.2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.strokeRect(b.x - b.r, b.y - b.r * 0.6, b.r * 2, b.r * 1.2);
+      ctx.restore();
+    } else if (b.ballId === 22) {
+      // 未知球：白色反光圆环 + 中心白色问号；技能1红框模式时画红色方框
+      ctx.save();
+      if (b.unkRedMode) {
+        // 技能1：红色方框 + 红色边框
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3 * devicePixelRatio;
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 14 * devicePixelRatio;
+        ctx.globalAlpha = 0.85 + Math.sin(elapsed * 8) * 0.15;
+        ctx.strokeRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+        // 内部红光填充
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        // 中心问号（红色发光）
+        ctx.fillStyle = '#ef4444';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 8 * devicePixelRatio;
+        ctx.font = 'bold ' + Math.round(b.r * 0.8) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('?', b.x, b.y);
+      } else {
+        // 默认：白色反光圆环（细线，呼吸发光）
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2 * devicePixelRatio;
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 8 * devicePixelRatio;
+        ctx.globalAlpha = 0.7 + Math.sin(elapsed * 3) * 0.25;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.stroke();
+        // 内部浅色渐变填充（反光感）
+        ctx.globalAlpha = 0.3;
+        var ugrad = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.05, b.x, b.y, b.r);
+        ugrad.addColorStop(0, '#ffffff');
+        ugrad.addColorStop(0.4, '#e5e7eb');
+        ugrad.addColorStop(0.9, '#6b7280');
+        ugrad.addColorStop(1, 'rgba(0,0,0,0.5)');
+        ctx.fillStyle = ugrad;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        // 中心问号（白色发光）
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 10 * devicePixelRatio;
+        ctx.font = 'bold ' + Math.round(b.r * 0.8) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('?', b.x, b.y);
+      }
+      ctx.restore();
+    } else {
+      var grad = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.05, b.x, b.y, b.r);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.25, b.color);
+      grad.addColorStop(0.8, b.color);
+      grad.addColorStop(1, 'rgba(0,0,0,0.4)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      // 白色边框
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.stroke();
+    }
+    // 12符咒球 (id=19)：球内太极图（蛇效果时不画）
+    if (b.ballId === 19 && b.zodiacEffectType !== 5) {
+      var rt = b.r * 0.5;
+      ctx.save();
+      // 白色底圆
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, rt, 0, Math.PI * 2);
+      ctx.fill();
+      // 黑色右半圆
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, rt, -Math.PI / 2, Math.PI / 2, false);
+      ctx.closePath();
+      ctx.fill();
+      // 上方白色小圆咬入黑色（S曲线上半）
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y - rt / 2, rt / 2, 0, Math.PI * 2);
+      ctx.fill();
+      // 下方黑色小圆咬入白色（S曲线下半）
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y + rt / 2, rt / 2, 0, Math.PI * 2);
+      ctx.fill();
+      // 鱼眼：上方黑点
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y - rt / 2, rt / 6, 0, Math.PI * 2);
+      ctx.fill();
+      // 下方白点
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y + rt / 2, rt / 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // 12符咒球：效果期间显示属相+倒计时，冷却时显示冷却倒计时
+    if (b.ballId === 19) {
+      var zodiacNames = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      if (b.zodiacEffectTimer > 0 && b.zodiacEffectType >= 0) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold ' + Math.max(11, b.r * 0.4) + 'px sans-serif';
+        ctx.fillText(zodiacNames[b.zodiacEffectType] + Math.ceil(b.zodiacEffectTimer) + '秒', b.x, b.y + b.r + 4 * devicePixelRatio);
+      } else if (b.zodiacTimer > 0 && b.zodiacChars.length === 0 && b.zodiacRotTimer <= 0) {
+        ctx.fillStyle = '#86efac';
+        ctx.font = Math.max(10, b.r * 0.35) + 'px sans-serif';
+        ctx.fillText('冷却' + Math.ceil(b.zodiacTimer) + '秒', b.x, b.y + b.r + 4 * devicePixelRatio);
+      }
+      ctx.restore();
+    }
+    // 受击闪光
+    if (b.flash > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,' + b.flash + ')';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 球内血量数字（白色）
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold ' + Math.round(b.r * 0.6) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(Math.max(0, Math.ceil(b.hp)), b.x, b.y);
+    ctx.textBaseline = 'alphabetic';
+    // 名称
+    ctx.fillStyle = b.isPlayer ? '#86efac' : '#fca5a5';
+    ctx.font = (10 * devicePixelRatio) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.name, b.x, b.y - b.r - 8 * devicePixelRatio);
+    // 状态倒计时显示（球下方）：冻结/灼烧
+    var statusY = b.y + b.r + 12 * devicePixelRatio;
+    var statusArr = [];
+    // 奥特曼球发射激光时：显示"奥特激光"（隐藏自身发射的冻结状态）
+    if (b.ballId === 18 && b.ultraFiring > 0) {
+      statusArr.push({ text: '奥特激光', color: '#ef4444' });
+    } else {
+      if (b.freezeTimer > 0) statusArr.push({ text: '冻结 ' + Math.ceil(b.freezeTimer) + '秒', color: '#67e8f9' });
+    }
+    if (b.burning > 0)      statusArr.push({ text: '灼烧 ' + Math.ceil(b.burning) + '秒', color: '#f97316' });
+    if (b.charged > 0)      statusArr.push({ text: '雷霆爆炸 ' + Math.ceil(b.charged) + '秒', color: '#fbbf24' });
+    if (b.invincible > 0)   statusArr.push({ text: '无敌 ' + Math.ceil(b.invincible) + '秒', color: '#ec4899' });
+    if (b.dotTimer > 0 && b.burning <= 0) statusArr.push({ text: '中毒 ' + Math.ceil(b.dotTimer) + '秒', color: '#a855f7' });
+    if (b.suppressOthers > 0) statusArr.push({ text: '被压制 ' + Math.ceil(b.suppressOthers) + '秒', color: '#e5e7eb' });
+    for (var si2 = 0; si2 < statusArr.length; si2++) {
+      var st = statusArr[si2];
+      ctx.fillStyle = st.color;
+      // "奥特激光"使用加粗放大字号，其余状态保持小字
+      if (st.text === '奥特激光') {
+        ctx.font = 'bold ' + (12 * devicePixelRatio) + 'px sans-serif';
+        ctx.shadowBlur = 8 * devicePixelRatio;
+      } else {
+        ctx.font = (9 * devicePixelRatio) + 'px sans-serif';
+        ctx.shadowBlur = 4 * devicePixelRatio;
+      }
+      ctx.textAlign = 'center';
+      ctx.shadowColor = st.color;
+      ctx.fillText(st.text, b.x, statusY + si2 * 14 * devicePixelRatio);
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // 拖尾
+    var allBalls = [playerBall, enemyBall].filter(function(b) { return b; });
+    for (var bi = 0; bi < allBalls.length; bi++) {
+      var b = allBalls[bi];
+      for (var j = 0; j < b.trail.length; j++) {
+        var p = b.trail[j];
+        var alpha = (j / b.trail.length) * 0.35;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, b.r * (j / b.trail.length) * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // 寒冰球冰雪轨迹标记绘制：雪花/冰晶
+    for (var iti2 = 0; iti2 < iceTrails.length; iti2++) {
+      var itp = iceTrails[iti2];
+      var fade = itp.timer / 6;
+      ctx.globalAlpha = fade * 0.8;
+      // 冰晶光晕
+      var itGrad = ctx.createRadialGradient(itp.x, itp.y, 0, itp.x, itp.y, 8 * devicePixelRatio);
+      itGrad.addColorStop(0, 'rgba(103, 232, 249, ' + (0.6 * fade) + ')');
+      itGrad.addColorStop(1, 'rgba(103, 232, 249, 0)');
+      ctx.fillStyle = itGrad;
+      ctx.beginPath();
+      ctx.arc(itp.x, itp.y, 8 * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fill();
+      // 雪花六角星
+      ctx.strokeStyle = 'rgba(186, 230, 253, ' + fade + ')';
+      ctx.lineWidth = 1.2 * devicePixelRatio;
+      ctx.shadowColor = '#67e8f9';
+      ctx.shadowBlur = 4 * devicePixelRatio;
+      var sl = 5 * devicePixelRatio;
+      for (var si = 0; si < 6; si++) {
+        var sang = si * Math.PI / 3 + elapsed * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(itp.x, itp.y);
+        ctx.lineTo(itp.x + Math.cos(sang) * sl, itp.y + Math.sin(sang) * sl);
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+    // 风暴球风暴标记绘制：旋转的青色漩涡
+    for (var smi2 = 0; smi2 < stormMarks.length; smi2++) {
+      var sm2 = stormMarks[smi2];
+      var smFade = sm2.timer / 10;
+      ctx.globalAlpha = Math.min(0.8, smFade);
+      ctx.save();
+      ctx.translate(sm2.x, sm2.y);
+      ctx.rotate(elapsed * 3);
+      // 漩涡环
+      for (var sr = 0; sr < 3; sr++) {
+        ctx.globalAlpha = (0.5 - sr * 0.1) * smFade;
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 2 * devicePixelRatio;
+        ctx.shadowColor = '#06b6d4';
+        ctx.shadowBlur = 8 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.arc(0, 0, sm2.r * (0.6 + sr * 0.25), 0, Math.PI * 1.5);
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    // 分身球克隆绘制
+    for (var cli = 0; cli < clones.length; cli++) {
+      drawBall(clones[cli]);
+    }
+    if (playerBall && !(playerBall._vanishing > 0)) drawBall(playerBall);
+    if (enemyBall  && !(enemyBall._vanishing > 0))  drawBall(enemyBall);
+    // 黑洞绘制：旋转的黑色漩涡
+    if (blackHole) {
+      ctx.save();
+      ctx.translate(blackHole.x, blackHole.y);
+      ctx.rotate(blackHole.angle);
+      // 外层吸积盘
+      for (var k = 0; k < 3; k++) {
+        ctx.rotate(blackHole.angle * 0.3);
+        ctx.globalAlpha = 0.25 - k * 0.06;
+        ctx.fillStyle = '#7c3aed';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, blackHole.r * (1.4 + k * 0.15), blackHole.r * (0.6 + k * 0.1), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 核心黑色
+      ctx.globalAlpha = 1;
+      var bhGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, blackHole.r);
+      bhGrad.addColorStop(0, '#000000');
+      bhGrad.addColorStop(0.6, '#0a0a0a');
+      bhGrad.addColorStop(1, '#1a1a2e');
+      ctx.fillStyle = bhGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, blackHole.r, 0, Math.PI * 2);
+      ctx.fill();
+      // 紫色边框光环
+      ctx.strokeStyle = '#9b59ff';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.shadowColor = '#9b59ff';
+      ctx.shadowBlur = 16 * devicePixelRatio;
+      ctx.beginPath();
+      ctx.arc(0, 0, blackHole.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // 中心文字"黑洞"
+      ctx.rotate(-blackHole.angle);  // 反向旋转保持文字正立
+      ctx.fillStyle = '#9b59ff';
+      ctx.font = 'bold ' + (10 * devicePixelRatio) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#9b59ff';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.fillText('黑洞', 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+    }
+    // 陷阱绘制：冰晶圆环
+    if (trap) {
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      var pulse = 0.7 + Math.sin(elapsed * 4) * 0.3;
+      ctx.globalAlpha = 0.85;
+      // 内圈
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 3 * devicePixelRatio;
+      ctx.shadowColor = '#67e8f9';
+      ctx.shadowBlur = 14 * devicePixelRatio;
+      ctx.beginPath();
+      ctx.arc(0, 0, trap.r * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      // 外圈
+      ctx.globalAlpha = 0.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, trap.r * 1.3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // 中心十字标识
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      var cl = trap.r * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(-cl, 0); ctx.lineTo(cl, 0);
+      ctx.moveTo(0, -cl); ctx.lineTo(0, cl);
+      ctx.stroke();
+      // 中心文字"陷阱"
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = 'bold ' + (9 * devicePixelRatio) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#67e8f9';
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.fillText('陷阱', 0, 0);
+      ctx.shadowBlur = 0;
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+    // 天劫闪电绘制：从中央向四周发射的锯齿闪电（黄色/蓝色随机）
+    if (tribulation) {
+      // 中央雷源光晕（黄蓝混合）
+      var cx = tribulation.x, cy = tribulation.y;
+      var haloGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W, H) * 0.07);
+      haloGrad.addColorStop(0, 'rgba(253, 224, 71, 0.7)');
+      haloGrad.addColorStop(0.5, 'rgba(96, 165, 250, 0.4)');
+      haloGrad.addColorStop(1, 'rgba(96, 165, 250, 0)');
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(W, H) * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+      // 中心文字"天劫"
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold ' + (12 * devicePixelRatio) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#3b82f6';
+      ctx.shadowBlur = 10 * devicePixelRatio;
+      ctx.fillText('天劫', cx, cy);
+      ctx.shadowBlur = 0;
+      // 绘制每道闪电
+      for (var li = 0; li < tribulation.bolts.length; li++) {
+        var bolt = tribulation.bolts[li];
+        var a = bolt.life / bolt.maxLife;
+        var bc = bolt.color;   // 黄色 #fde047 或 蓝色 #3b82f6
+        ctx.globalAlpha = a;
+        // 外层光晕
+        ctx.strokeStyle = bc;
+        ctx.globalAlpha = a * 0.35;
+        ctx.lineWidth = 8 * devicePixelRatio;
+        ctx.shadowColor = bc;
+        ctx.shadowBlur = 16 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.moveTo(bolt.points[0].x, bolt.points[0].y);
+        for (var pi = 1; pi < bolt.points.length; pi++) {
+          ctx.lineTo(bolt.points[pi].x, bolt.points[pi].y);
+        }
+        ctx.stroke();
+        // 主干白色
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5 * devicePixelRatio;
+        ctx.shadowColor = bc;
+        ctx.shadowBlur = 8 * devicePixelRatio;
+        ctx.beginPath();
+        ctx.moveTo(bolt.points[0].x, bolt.points[0].y);
+        for (var pi2 = 1; pi2 < bolt.points.length; pi2++) {
+          ctx.lineTo(bolt.points[pi2].x, bolt.points[pi2].y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+    }
+    // 粒子
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.c;
+      ctx.shadowColor = p.c;
+      ctx.shadowBlur = 8 * devicePixelRatio;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+
+  function loop(now) {
+    if (!running) return;
+    var dt = Math.min(0.05, (now - (loop.last || now)) / 1000);
+    loop.last = now;
+    try { if (!paused) update(dt); } catch(e) {}
+    try { draw(); } catch(e) {}
+    animId = requestAnimationFrame(loop);
+  }
+
+  function start(playerData, enemyData) {
+    if (animId) cancelAnimationFrame(animId);
+    resize();
+    // 画布尺寸不正确时延迟重试
+    if (W < 10 || H < 10) {
+      setTimeout(function() { start(playerData, enemyData); }, 100);
+      return;
+    }
+    running = true;
+    paused = false;
+    gameOver = false;
+    elapsed = 0;
+    particles = [];
+    wasColliding = false;
+    speedMult = 1.0;
+    speedTimer = 0;
+    blackHole = null;
+    trap = null;
+    tribulation = null;
+    activeEffects = [];
+    renderEffectBox();
+    iceTrails = [];
+    iceTrailDropTimer = 0;
+    stormMarks = [];
+    clones = [];
+    playerBall = makeBall(playerData, true);
+    enemyBall  = makeBall(enemyData, false);
+    // 设置 VS 战斗标题
+    var vsEl = document.getElementById('gameVsTitle');
+    if (vsEl) vsEl.innerHTML = '<span style="color:' + playerData.color + '">' + playerData.name + '</span><span class="vs-sep">VS</span><span style="color:' + enemyData.color + '">' + enemyData.name + '</span>';
+    updateHUD();
+    statusEl.classList.remove('show');
+    if (pauseText) pauseText.textContent = '暂停';
+    loop.last = performance.now();
+    animId = requestAnimationFrame(loop);
+  }
+
+  function reset() {
+    elapsed = 0;
+    gameOver = false;
+    particles = [];
+    updateHUD();
+    draw();
+  }
+
+  function pause() {
+    if (!running || gameOver) return;
+    paused = true;
+    if (statusText) statusText.textContent = '已暂停';
+    var subEl = statusEl.querySelector('.sub');
+    if (subEl) subEl.textContent = '点击 暂停 继续游戏';
+    statusEl.classList.add('show');
+    if (pauseText) pauseText.textContent = '继续';
+  }
+
+  function resume() {
+    if (!running || gameOver) return;
+    paused = false;
+    loop.last = performance.now();
+    statusEl.classList.remove('show');
+    if (pauseText) pauseText.textContent = '暂停';
+  }
+
+  function stop() {
+    running = false;
+    if (animId) cancelAnimationFrame(animId);
+    animId = null;
+    playerBall = null;
+    enemyBall = null;
+    particles = [];
+    gameOver = false;
+    if (ctx && W && H) ctx.clearRect(0, 0, W, H);
+  }
+
+  window.addEventListener('resize', function() { if (running) resize(); });
+  resize();
+
+  /* 使用道具 */
+  function useItem(type) {
+    if (!running || gameOver) return;
+    ensureAudio();
+    AudioEngine.playClick();
+    switch(type) {
+      case 'slow':
+        speedMult = 0.5;
+        speedTimer = 15;
+        addEffect('slow', '时空减速效果', 15);
+        break;
+      case 'fast':
+        speedMult = 2.5;
+        speedTimer = 15;
+        addEffect('fast', '时空加速效果', 15);
+        break;
+      case 'heal':
+        if (playerBall) playerBall.hp = Math.min(playerBall.maxHp, playerBall.hp + playerBall.maxHp * 0.5);
+        if (enemyBall)  enemyBall.hp  = Math.min(enemyBall.maxHp, enemyBall.hp + enemyBall.maxHp * 0.5);
+        updateHUD();
+        addEffect('heal', '回血效果', 3);
+        break;
+      case 'hole':
+        blackHole = { x: W / 2, y: H / 2, r: Math.min(W, H) * 0.08, timer: 6, angle: 0 };
+        addEffect('hole', '黑洞效果', 6);
+        break;
+      case 'trap':
+        // 在画布随机位置放置陷阱（避开正中央）
+        var tx = W * (0.25 + Math.random() * 0.5);
+        var ty = H * (0.25 + Math.random() * 0.5);
+        trap = { x: tx, y: ty, r: Math.min(W, H) * 0.05, timer: 10 };
+        addEffect('trap', '陷阱效果', 10);
+        break;
+      case 'tribulation':
+        // 天劫：屏幕中央生成闪电，360度四周发射，每轮1-5道随机，持续6秒
+        tribulation = {
+          x: W / 2, y: H / 2,
+          timer: 6,            // 总持续6秒
+          bolts: [],            // 当前活跃的闪电列表 {points, life, maxLife, color}
+          nextBolt: 0,          // 下一轮发射计时
+          totalBolts: 18,       // 总共发射轮数上限（6秒×每秒约3轮）
+          fired: 0             // 已发射轮数
+        };
+        addEffect('tribulation', '天劫效果', 6);
+        break;
+    }
+  }
+
+  return { start: start, pause: pause, resume: resume, stop: stop,
+           isPaused: function() { return paused; }, isRunning: function() { return running; },
+           resize: resize, useItem: useItem };
+})();
+
+/* ============================================================
+   Game Screen Top Button Actions
+   ============================================================ */
+document.getElementById('gameBack').addEventListener('click', showHome);
+
+document.getElementById('gamePause').addEventListener('click', function() {
+  if (!Game.isRunning()) return;
+  if (Game.isPaused()) Game.resume(); else Game.pause();
+});
+
+document.getElementById('gameRestart').addEventListener('click', function() {
+  if (selectedPlayer && selectedEnemy) {
+    Game.start(selectedPlayer, selectedEnemy);
+  } else {
+    openModal(modalBallSelect);
+  }
+});
+
+/* ============================================================
+   道具弹窗 & 游戏内设置弹窗
+   ============================================================ */
+var modalItem = document.getElementById('modalItem');
+var modalGameSettings = document.getElementById('modalGameSettings');
+
+/* --- 道具数据 --- */
+var itemsData = [
+  { type: 'slow',         name: '时空减速', desc: '让时间减速15秒',                    color: '#8b5cf6', icon: '🐌' },
+  { type: 'fast',         name: '时空加速', desc: '让整体时空加速15秒',                color: '#06b6d4', icon: '⚡' },
+  { type: 'heal',         name: '回血',     desc: '所有小球全部回血50%',              color: '#22c55e', icon: '💚' },
+  { type: 'hole',         name: '黑洞',     desc: '未知·转移所有物体的运动轨迹',     color: '#1a1a2e', icon: '🌑' },
+  { type: 'trap',         name: '陷阱',     desc: '碰到冰冻2秒并每秒减少2点血量',     color: '#67e8f9', icon: '❄' },
+  { type: 'tribulation',  name: '天劫',     desc: '屏幕中央降下闪电，360度四周发射，每轮1-5道，黄蓝随机，持续6秒，碰到减5血', color: '#fde047', icon: '⚡' }
+];
+
+/* 渲染道具卡片 */
+var itemGrid = document.getElementById('itemGrid');
+var selectedItem = null;
+itemsData.forEach(function(item, idx) {
+  var card = document.createElement('div');
+  card.className = 'item-card';
+  card.innerHTML =
+    '<div class="item-icon" style="background:' + item.color + ';box-shadow:0 0 8px ' + item.color + 'aa;">' + item.icon + '</div>' +
+    '<div class="item-info">' +
+      '<div class="item-name">' + item.name + '</div>' +
+      '<div class="item-desc">' + item.desc + '</div>' +
+    '</div>';
+  card.addEventListener('click', function() {
+    document.querySelectorAll('.item-card').forEach(function(c) { c.classList.remove('selected'); });
+    card.classList.add('selected');
+    selectedItem = item;
+    /* 点击道具后关闭弹窗并使用道具 */
+    closeModal(modalItem);
+    if (Game.isRunning() && !Game.isPaused()) {
+      Game.useItem(item.type);
+    }
+  });
+  itemGrid.appendChild(card);
+});
+
+/* 道具按钮 → 打开道具弹窗 */
+document.getElementById('gameItem').addEventListener('click', function() {
+  openModal(modalItem);
+});
+
+/* 声音开关 */
+var gameSoundOn = true;
+var gameSoundToggle = document.getElementById('gameSoundToggle');
+var gameSoundText = document.getElementById('gameSoundText');
+gameSoundToggle.addEventListener('click', function() {
+  gameSoundOn = !gameSoundOn;
+  if (gameSoundOn) {
+    gameSoundToggle.classList.add('on');
+    gameSoundText.textContent = '已开启';
+    gameSoundText.style.color = '#86efac';
+  } else {
+    gameSoundToggle.classList.remove('on');
+    gameSoundText.textContent = '已关闭';
+    gameSoundText.style.color = '#f87171';
+  }
+});
+// 初始状态
+gameSoundToggle.classList.add('on');
+
+/* 音量滑块 */
+var gameVolSlider = document.getElementById('gameVolSlider');
+var gameVolHint = document.getElementById('gameVolHint');
+gameVolSlider.addEventListener('input', function() {
+  gameVolHint.textContent = gameVolSlider.value;
+});
+
+/* 点击遮罩或×关闭 */
+modalItem.addEventListener('click', function(e) {
+  if (e.target === modalItem || e.target.hasAttribute('data-close')) closeModal(modalItem);
+});
+modalGameSettings.addEventListener('click', function(e) {
+  if (e.target === modalGameSettings || e.target.hasAttribute('data-close')) closeModal(modalGameSettings);
+});
+
+window.addEventListener('resize', function() {
+  if (Game.isRunning()) Game.resize();
+});
+
+/* 按钮点击音效（委托） */
+document.addEventListener('click', function(e) {
+  var el = e.target.closest('.btn, .game-btn, .btn-confirm-start, .item-card, .ball-card, .modal-close, .select-orb');
+  if (el) {
+    ensureAudio();
+    AudioEngine.playClick();
+  }
+}, true);
+</script>
+</body>
+</html>
